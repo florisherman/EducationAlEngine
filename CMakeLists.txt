@@ -51,3 +51,10 @@ endforeach()
 
 add_custom_target(shaders ALL DEPENDS ${SPV_FILES})
 add_dependencies(engine shaders)
+
+# ── Copy levels to build dir ───────────────────────────────────────
+file(GLOB LEVELS ${CMAKE_SOURCE_DIR}/blender_levels/*.glb)
+foreach(LEVEL ${LEVELS})
+    get_filename_component(FNAME ${LEVEL} NAME)
+    configure_file(${LEVEL} ${CMAKE_BINARY_DIR}/levels/${FNAME} COPYONLY)
+endforeach()

@@ -1,13 +1,13 @@
 #include "engine.h"
 #include "geometry.h"
 #include "world.h"
+#include "gltf_loader.h"
 
 struct PlatformerApp : App {
     World  world;
     Entity player = NULL_ENTITY;
     int    score  = 0;
 
-    // Coin entities (track them for pickup checks)
     std::vector<Entity> coins;
 
     static constexpr float MOVE_SPEED  = 4.0f;
@@ -17,36 +17,24 @@ struct PlatformerApp : App {
     void on_init() override {
         create_game_meshes();
 
-        // Player
+        // Load level from Blender
+        load_glb("levels/level_v2_sample.glb", world);
+
+        // Player (spawns above the ground)
         player = world.entities.create();
-        world.transforms.add(player, {{0.0f, 2.0f, 0.0f}, {0.0f, 2.0f, 0.0f}});
+        world.transforms.add(player, {{0.0f, 3.0f, 0.0f}, {0.0f, 3.0f, 0.0f}});
         world.renderers.add(player, {game_meshes.cube});
         world.rigidbodies.add(player, {{0.0f, 0.0f, 0.0f}, true});
         world.colliders.add(player, {{BOX_HALF, BOX_HALF, BOX_HALF}, false, false});
 
-        // ── Platforms ───────────────────────────────────────────────
-        spawn_platform({0.0f, -1.0f, 0.0f}, {8.0f, 0.5f, 1.0f});
-        spawn_platform({3.0f,  0.5f, 0.0f}, {1.5f, 0.3f, 1.0f});
-        spawn_platform({6.0f,  1.5f, 0.0f}, {1.5f, 0.3f, 1.0f});
-        spawn_platform({9.0f,  2.5f, 0.0f}, {2.0f, 0.3f, 1.0f});
-        spawn_platform({-3.0f, 1.0f, 0.0f}, {1.2f, 0.3f, 1.0f});
-        spawn_platform({-6.0f, 2.0f, 0.0f}, {1.5f, 0.3f, 1.0f});
-
-        // ── Coins ───────────────────────────────────────────────────
-        spawn_coin({1.0f,  0.0f, 0.0f});
-        spawn_coin({3.0f,  1.5f, 0.0f});
-        spawn_coin({6.0f,  2.5f, 0.0f});
-        spawn_coin({9.0f,  3.5f, 0.0f});
-        spawn_coin({-3.0f, 2.0f, 0.0f});
+        // Coins scattered on platforms
+        spawn_coin({0.0f,  2.0f, 0.0f});
+        spawn_coin({-4.0f, 2.0f, 0.0f});
+        spawn_coin({-4.0f, 4.5f, 0.0f});
+        spawn_coin({-8.0f, 4.5f, 0.0f});
+        spawn_coin({-8.0f, 7.5f, 0.0f});
 
         std::cout << "Collect all " << coins.size() << " coins! Score: 0" << std::endl;
-    }
-
-    void spawn_platform(glm::vec3 position, glm::vec3 half_extents) {
-        Entity platform = world.entities.create();
-        world.transforms.add(platform, {position, position, half_extents * 2.0f});
-        world.renderers.add(platform, {game_meshes.platform});
-        world.colliders.add(platform, {half_extents, true, false});
     }
 
     void spawn_coin(glm::vec3 position) {
@@ -77,7 +65,7 @@ struct PlatformerApp : App {
         physics_system(world, dt);
         collision_system(world);
 
-        // ── Coin Pickup ─────────────────────────────────────────────
+        // Coin Pickup
         const auto& player_transform = world.transforms.get(player);
         for (auto it = coins.begin(); it != coins.end(); ) {
             Entity coin = *it;

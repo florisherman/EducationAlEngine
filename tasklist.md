@@ -61,7 +61,7 @@
 - [ ] [TASK-28] Image loading: Integrate `stb_image.h`. Load PNG/JPG → VMA-allocated Vulkan image + image view + sampler. Return `TextureHandle`. *(Blocked on Phase 8 descriptor sets)*
 - [x] [TASK-29] glTF loader: Integrate `cgltf.h`. Parse `.glb` files — extract meshes (positions, normals, UVs, indices) and node transforms. Create entities from nodes.
 - [ ] [TASK-30] Collider merging: At level load, detect adjacent static platform colliders and merge them into larger AABBs. Prevents internal edge snagging when player slides across seams between platforms.
-- [ ] [TASK-31] Blender test: Model a simple platform level in Blender (ground + 5 platforms + walls). Export as `.glb`. Load in engine. Verify meshes appear at correct transforms.
+- [x] [TASK-31] Blender test: Model a simple platform level in Blender (ground + 5 platforms + walls). Export as `.glb`. Load in engine. Verify meshes appear at correct transforms.
 
 *After this: levels come from Blender files.*
 
