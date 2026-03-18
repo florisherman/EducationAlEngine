@@ -13,6 +13,8 @@ struct World {
 };
 
 // ── Systems (free functions) ────────────────────────────────────────
-void render_system(World& world);
+void save_prev_transforms(World& world);
+void render_system(World& world, float alpha);
 void physics_system(World& world, float dt);
 void collision_system(World& world);
+void camera_system(const glm::vec3& target, float dt);

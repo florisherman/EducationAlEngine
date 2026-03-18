@@ -80,9 +80,24 @@ inline constexpr std::array<uint16_t, 24> WALL_INDICES = {{
     12, 14, 13,  12, 15, 14,
 }};
 
+// ── Unit Cube (for platforms, ±0.5) ─────────────────────────────────
+inline constexpr std::array<Vertex, 8> UNIT_CUBE_VERTS = {{
+    {{-0.5f, -0.5f, -0.5f}, {0.3f, 0.3f, 0.35f}},
+    {{ 0.5f, -0.5f, -0.5f}, {0.3f, 0.3f, 0.35f}},
+    {{ 0.5f,  0.5f, -0.5f}, {0.45f, 0.45f, 0.5f}},
+    {{-0.5f,  0.5f, -0.5f}, {0.45f, 0.45f, 0.5f}},
+    {{-0.5f, -0.5f,  0.5f}, {0.3f, 0.3f, 0.35f}},
+    {{ 0.5f, -0.5f,  0.5f}, {0.3f, 0.3f, 0.35f}},
+    {{ 0.5f,  0.5f,  0.5f}, {0.4f, 0.4f, 0.45f}},
+    {{-0.5f,  0.5f,  0.5f}, {0.4f, 0.4f, 0.45f}},
+}};
+
+// Reuse CUBE_INDICES for unit cube (same topology)
+
 // ── Mesh handles (set during init) ──────────────────────────────────
 struct GameMeshes {
     MeshHandle cube;
+    MeshHandle platform;
     MeshHandle plane;
     MeshHandle walls;
 };

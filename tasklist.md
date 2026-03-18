@@ -42,13 +42,13 @@
 ## Phase 6: Walk — 2.5D Platformer Movement
 *Switch from top-down WASD to side-scroll A/D + Jump. This is where it becomes a game.*
 
-- [ ] [TASK-19] Fixed timestep: Implement accumulator-based physics loop (e.g. 60Hz fixed step). Renderer runs at display rate. Prevents variable jump heights and collision tunneling.
-- [ ] [TASK-19b] Render interpolation: Store previous and current physics transforms per entity. Lerp between them based on accumulator remainder (`alpha = accumulator / dt`). Pass interpolated transform to renderer. Prevents micro-stutter between fixed physics ticks.
-- [ ] [TASK-20] 2.5D input: A/D for left/right (X axis), Space for jump (apply Y impulse, only when grounded). Remove W/S. Lock Z to 0.
-- [ ] [TASK-21] Jump physics: Upward velocity impulse on Space. Gravity pulls down. Grounded check = collider touching platform below. No double-jump (for now).
-- [ ] [TASK-22] Side-scroll camera: Camera follows player on X/Y with smoothing (lerp). Fixed Z distance. Updated in Late Update phase (after physics) to prevent 1-frame jitter. Execution order: Input → Game Logic → Physics → Camera → Render.
-- [ ] [TASK-23] Platform collision: Multiple platforms at different heights. Player lands on whichever is below. Horizontal collision with walls (can't walk through). Still AABB, still XY only.
-- [ ] [TASK-24] Test level: Hardcoded platforms (5-6 boxes at various positions) to test jumping between them. Still using colored boxes — no textures yet.
+- [x] [TASK-19] Fixed timestep: Implement accumulator-based physics loop (e.g. 60Hz fixed step). Renderer runs at display rate. Prevents variable jump heights and collision tunneling.
+- [x] [TASK-19b] Render interpolation: Store previous and current physics transforms per entity. Lerp between them based on accumulator remainder (`alpha = accumulator / dt`). Pass interpolated transform to renderer. Prevents micro-stutter between fixed physics ticks.
+- [x] [TASK-20] 2.5D input: A/D for left/right (X axis), Space for jump (apply Y impulse, only when grounded). Remove W/S. Lock Z to 0.
+- [x] [TASK-21] Jump physics: Upward velocity impulse on Space. Gravity pulls down. Grounded check = collider touching platform below. No double-jump (for now).
+- [x] [TASK-22] Side-scroll camera: Camera follows player on X/Y with smoothing (lerp). Fixed Z distance. Updated in Late Update phase (after physics) to prevent 1-frame jitter. Execution order: Input → Game Logic → Physics → Camera → Render.
+- [x] [TASK-23] Platform collision: Multiple platforms at different heights. Player lands on whichever is below. Horizontal collision with walls (can't walk through). Still AABB, still XY only.
+- [x] [TASK-24] Test level: Hardcoded platforms (5-6 boxes at various positions) to test jumping between them. Still using colored boxes — no textures yet.
 
 *After this: you have a playable platformer with colored boxes. Ugly but functional.*
 
@@ -135,3 +135,4 @@
 - 2026-03-18: Blueprint and tasklist updated with full roadmap (14 phases, 57 tasks). Incorporated review feedback: fixed timestep, VMA, deletion queue, sparse-set ECS, collider merging, draw sorting, camera execution order, audio phase.
 - 2026-03-18: Phase 4 complete. TASK-11: mesh handle system. TASK-12: draw list (game submits DrawCmds, renderer consumes). TASK-13: App interface (engine_run owns loop, game inherits App). Input refactored to key_held() — game reads raw state. Game code is ~50 lines, engine is reusable.
 - 2026-03-18: Phase 5 complete. ECS-lite: EntityManager (free-list pool), ComponentArray<T> (sparse-set, swap-and-pop), Transform/MeshRenderer/RigidBody/BoxCollider components. Render, physics, and collision systems as free functions. Cube/plane/walls migrated to entities. Identical behavior.
+- 2026-03-18: Phase 6 complete. 2.5D platformer: fixed timestep (60Hz accumulator), render interpolation (prev/current lerp), A/D+Space input, jump physics (grounded check), smoothed side-scroll camera, AABB platform collision (least-penetration axis resolve), 6-platform test level. Unit cube mesh for scalable platforms.

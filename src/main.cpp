@@ -3,46 +3,70 @@
 #include "world.h"
 
 struct PlatformerApp : App {
-    World world;
+    World  world;
     Entity player = NULL_ENTITY;
 
-    static constexpr float BOX_SPEED = 2.0f;
+    static constexpr float MOVE_SPEED  = 4.0f;
+    static constexpr float JUMP_FORCE  = 7.0f;
 
     void on_init() override {
         create_game_meshes();
 
-        // Player (cube)
+        // Player
         player = world.entities.create();
-        world.transforms.add(player, {{0.0f, 0.0f, 0.0f}});
+        world.transforms.add(player, {{0.0f, 2.0f, 0.0f}, {0.0f, 2.0f, 0.0f}});
         world.renderers.add(player, {game_meshes.cube});
         world.rigidbodies.add(player, {{0.0f, 0.0f, 0.0f}, true});
-        world.colliders.add(player, {{BOX_HALF, BOX_HALF, BOX_HALF}});
+        world.colliders.add(player, {{BOX_HALF, BOX_HALF, BOX_HALF}, false, false});
 
-        // Plane
-        Entity plane = world.entities.create();
-        world.transforms.add(plane, {{0.0f, 0.0f, 0.0f}});
-        world.renderers.add(plane, {game_meshes.plane});
+        // ── Test Level (TASK-24) ────────────────────────────────────
+        // Ground platform
+        spawn_platform({0.0f, -1.0f, 0.0f}, {8.0f, 0.5f, 1.0f});
 
-        // Walls
-        Entity walls = world.entities.create();
-        world.transforms.add(walls, {{0.0f, 0.0f, 0.0f}});
-        world.renderers.add(walls, {game_meshes.walls});
+        // Stepping platforms
+        spawn_platform({3.0f,  0.5f, 0.0f}, {1.5f, 0.3f, 1.0f});
+        spawn_platform({6.0f,  1.5f, 0.0f}, {1.5f, 0.3f, 1.0f});
+        spawn_platform({9.0f,  2.5f, 0.0f}, {2.0f, 0.3f, 1.0f});
+
+        // Floating platform (gap to jump over)
+        spawn_platform({-3.0f, 1.0f, 0.0f}, {1.2f, 0.3f, 1.0f});
+        spawn_platform({-6.0f, 2.0f, 0.0f}, {1.5f, 0.3f, 1.0f});
+    }
+
+    void spawn_platform(glm::vec3 pos, glm::vec3 half) {
+        Entity e = world.entities.create();
+        world.transforms.add(e, {pos, pos, half * 2.0f});  // scale = full size
+        world.renderers.add(e, {game_meshes.platform});
+        world.colliders.add(e, {half, true, false});
     }
 
     void on_update(float dt) override {
-        // Input → player velocity
-        auto& rb = world.rigidbodies.get(player);
+        save_prev_transforms(world);
+
+        // Input: A/D movement, Space to jump
+        auto& rb  = world.rigidbodies.get(player);
+        auto& col = world.colliders.get(player);
+
         rb.velocity.x = 0.0f;
-        rb.velocity.z = 0.0f;
-        if (key_held(GLFW_KEY_W)) rb.velocity.z = -BOX_SPEED;
-        if (key_held(GLFW_KEY_S)) rb.velocity.z =  BOX_SPEED;
-        if (key_held(GLFW_KEY_A)) rb.velocity.x = -BOX_SPEED;
-        if (key_held(GLFW_KEY_D)) rb.velocity.x =  BOX_SPEED;
+        if (key_held(GLFW_KEY_A)) rb.velocity.x = -MOVE_SPEED;
+        if (key_held(GLFW_KEY_D)) rb.velocity.x =  MOVE_SPEED;
+
+        if (key_held(GLFW_KEY_SPACE) && col.grounded) {
+            rb.velocity.y = JUMP_FORCE;
+            col.grounded = false;
+        }
 
         // Systems
         physics_system(world, dt);
         collision_system(world);
-        render_system(world);
+
+        // Camera follows player
+        const auto& tf = world.transforms.get(player);
+        camera_system(tf.position, dt);
+    }
+
+    void on_render(float alpha) override {
+        render_system(world, alpha);
     }
 
     void on_shutdown() override {}
