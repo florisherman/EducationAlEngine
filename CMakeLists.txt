@@ -17,6 +17,7 @@ add_executable(engine
     src/renderer.cpp
     src/systems.cpp
     src/vma_impl.cpp
+    src/gltf_loader.cpp
 )
 
 target_link_libraries(engine PRIVATE
