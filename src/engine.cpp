@@ -291,6 +291,22 @@ void create_sync() {
     }
 }
 
+// ── Mesh Upload ─────────────────────────────────────────────────────
+MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
+                       const uint16_t* indices, uint32_t idx_count) {
+    Mesh m;
+    m.idx_count = idx_count;
+    create_buffer(vert_count * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                  m.vert_buf, m.vert_mem, verts);
+    create_buffer(idx_count * sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                  m.idx_buf, m.idx_mem, indices);
+
+    MeshHandle h;
+    h.id = (uint32_t)g.meshes.size();
+    g.meshes.push_back(m);
+    return h;
+}
+
 // ── Cleanup ─────────────────────────────────────────────────────────
 void cleanup() {
     vkDeviceWaitIdle(g.device);
@@ -298,18 +314,12 @@ void cleanup() {
     vkDestroyImageView(g.device, g.depth_view, nullptr);
     vkDestroyImage(g.device, g.depth_image, nullptr);
     vkFreeMemory(g.device, g.depth_mem, nullptr);
-    vkDestroyBuffer(g.device, g.wall_idx_buf, nullptr);
-    vkFreeMemory(g.device, g.wall_idx_mem, nullptr);
-    vkDestroyBuffer(g.device, g.wall_vert_buf, nullptr);
-    vkFreeMemory(g.device, g.wall_vert_mem, nullptr);
-    vkDestroyBuffer(g.device, g.plane_idx_buf, nullptr);
-    vkFreeMemory(g.device, g.plane_idx_mem, nullptr);
-    vkDestroyBuffer(g.device, g.plane_vert_buf, nullptr);
-    vkFreeMemory(g.device, g.plane_vert_mem, nullptr);
-    vkDestroyBuffer(g.device, g.idx_buf, nullptr);
-    vkFreeMemory(g.device, g.idx_mem, nullptr);
-    vkDestroyBuffer(g.device, g.vert_buf, nullptr);
-    vkFreeMemory(g.device, g.vert_mem, nullptr);
+    for (auto& m : g.meshes) {
+        vkDestroyBuffer(g.device, m.idx_buf, nullptr);
+        vkFreeMemory(g.device, m.idx_mem, nullptr);
+        vkDestroyBuffer(g.device, m.vert_buf, nullptr);
+        vkFreeMemory(g.device, m.vert_mem, nullptr);
+    }
     vkDestroyPipeline(g.device, g.pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.pipe_layout, nullptr);
     for (uint32_t i = 0; i < g.fence_flight.size(); ++i) {

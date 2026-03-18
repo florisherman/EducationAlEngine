@@ -27,6 +27,17 @@ struct Vertex {
     float color[3];
 };
 
+// ── Mesh System ─────────────────────────────────────────────────────
+struct MeshHandle { uint32_t id = UINT32_MAX; };
+
+struct Mesh {
+    VkBuffer       vert_buf  = VK_NULL_HANDLE;
+    VkDeviceMemory vert_mem  = VK_NULL_HANDLE;
+    VkBuffer       idx_buf   = VK_NULL_HANDLE;
+    VkDeviceMemory idx_mem   = VK_NULL_HANDLE;
+    uint32_t       idx_count = 0;
+};
+
 // ── Push Constants ──────────────────────────────────────────────────
 struct PushConstants {
     glm::mat4 mvp;
@@ -57,23 +68,8 @@ struct Engine {
     VkPipelineLayout     pipe_layout  = VK_NULL_HANDLE;
     VkPipeline           pipeline     = VK_NULL_HANDLE;
 
-    // Cube geometry
-    VkBuffer             vert_buf     = VK_NULL_HANDLE;
-    VkDeviceMemory       vert_mem     = VK_NULL_HANDLE;
-    VkBuffer             idx_buf      = VK_NULL_HANDLE;
-    VkDeviceMemory       idx_mem      = VK_NULL_HANDLE;
-
-    // Plane geometry
-    VkBuffer             plane_vert_buf = VK_NULL_HANDLE;
-    VkDeviceMemory       plane_vert_mem = VK_NULL_HANDLE;
-    VkBuffer             plane_idx_buf  = VK_NULL_HANDLE;
-    VkDeviceMemory       plane_idx_mem  = VK_NULL_HANDLE;
-
-    // Wall geometry
-    VkBuffer             wall_vert_buf  = VK_NULL_HANDLE;
-    VkDeviceMemory       wall_vert_mem  = VK_NULL_HANDLE;
-    VkBuffer             wall_idx_buf   = VK_NULL_HANDLE;
-    VkDeviceMemory       wall_idx_mem   = VK_NULL_HANDLE;
+    // Meshes
+    std::vector<Mesh>    meshes;
 
     // Depth
     VkImage              depth_image  = VK_NULL_HANDLE;
@@ -107,7 +103,8 @@ void create_swapchain();
 void create_depth_buffer();
 void create_commands();
 void create_sync();
-void create_geometry();
 void create_pipeline();
+MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
+                       const uint16_t* indices, uint32_t idx_count);
 void draw_frame();
 void cleanup();

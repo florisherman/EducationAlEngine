@@ -14,7 +14,7 @@ int main() {
     create_depth_buffer();
     create_commands();
     create_sync();
-    create_geometry();
+    create_game_meshes();
     create_pipeline();
 
     double last_time = glfwGetTime();
