@@ -42,7 +42,8 @@
 ## Phase 6: Walk — 2.5D Platformer Movement
 *Switch from top-down WASD to side-scroll A/D + Jump. This is where it becomes a game.*
 
-- [ ] [TASK-19] Fixed timestep: Implement accumulator-based physics loop (e.g. 60Hz fixed step). Renderer runs at display rate. Interpolate transforms for smooth rendering between physics ticks. Prevents variable jump heights.
+- [ ] [TASK-19] Fixed timestep: Implement accumulator-based physics loop (e.g. 60Hz fixed step). Renderer runs at display rate. Prevents variable jump heights and collision tunneling.
+- [ ] [TASK-19b] Render interpolation: Store previous and current physics transforms per entity. Lerp between them based on accumulator remainder (`alpha = accumulator / dt`). Pass interpolated transform to renderer. Prevents micro-stutter between fixed physics ticks.
 - [ ] [TASK-20] 2.5D input: A/D for left/right (X axis), Space for jump (apply Y impulse, only when grounded). Remove W/S. Lock Z to 0.
 - [ ] [TASK-21] Jump physics: Upward velocity impulse on Space. Gravity pulls down. Grounded check = collider touching platform below. No double-jump (for now).
 - [ ] [TASK-22] Side-scroll camera: Camera follows player on X/Y with smoothing (lerp). Fixed Z distance. Updated in Late Update phase (after physics) to prevent 1-frame jitter. Execution order: Input → Game Logic → Physics → Camera → Render.
