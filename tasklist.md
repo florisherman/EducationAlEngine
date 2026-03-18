@@ -32,7 +32,7 @@
 *Entities are IDs. Components are data. Systems are functions. No inheritance.*
 
 - [ ] [TASK-14] Entity manager: `uint32_t` IDs, create/destroy, alive/dead tracking. Simple pool — not a full archetype ECS.
-- [ ] [TASK-15] Component storage: `ComponentArray<T>` — dense array keyed by entity ID. Start with `Transform` (position, rotation, scale) and `MeshRenderer` (mesh_handle).
+- [ ] [TASK-15] Component storage: `ComponentArray<T>` — dense array with sparse-set mapping for O(1) lookup. NEVER cache component pointers (swap-and-pop invalidates them). Start with `Transform` and `MeshRenderer`.
 - [ ] [TASK-16] Render system: Iterates all entities with `Transform` + `MeshRenderer`, builds draw list automatically. Replaces manual draw calls.
 - [ ] [TASK-17] Physics components: `RigidBody` (velocity, gravity flag) and `BoxCollider` (half-extents). Physics system and collision system iterate these instead of using globals.
 - [ ] [TASK-18] Migrate game: Cube, plane, walls become entities with components. All game state lives in components. Verify identical behavior.
@@ -42,74 +42,85 @@
 ## Phase 6: Walk — 2.5D Platformer Movement
 *Switch from top-down WASD to side-scroll A/D + Jump. This is where it becomes a game.*
 
-- [ ] [TASK-19] 2.5D input: A/D for left/right (X axis), Space for jump (apply Y impulse, only when grounded). Remove W/S. Lock Z to 0.
-- [ ] [TASK-20] Jump physics: Upward velocity impulse on Space. Gravity pulls down. Grounded check = collider touching platform below. No double-jump (for now).
-- [ ] [TASK-21] Side-scroll camera: Camera follows player on X/Y with smoothing (lerp). Fixed Z distance. No rotation. `pos = (player.x, player.y + 1, 10)`, `target = (player.x, player.y + 1, 0)`.
-- [ ] [TASK-22] Platform collision: Multiple platforms at different heights. Player lands on whichever is below. Horizontal collision with walls (can't walk through). Still AABB, still XY only.
-- [ ] [TASK-23] Test level: Hardcoded platforms (5-6 boxes at various positions) to test jumping between them. Still using colored boxes — no textures yet.
+- [ ] [TASK-19] Fixed timestep: Implement accumulator-based physics loop (e.g. 60Hz fixed step). Renderer runs at display rate. Interpolate transforms for smooth rendering between physics ticks. Prevents variable jump heights.
+- [ ] [TASK-20] 2.5D input: A/D for left/right (X axis), Space for jump (apply Y impulse, only when grounded). Remove W/S. Lock Z to 0.
+- [ ] [TASK-21] Jump physics: Upward velocity impulse on Space. Gravity pulls down. Grounded check = collider touching platform below. No double-jump (for now).
+- [ ] [TASK-22] Side-scroll camera: Camera follows player on X/Y with smoothing (lerp). Fixed Z distance. Updated in Late Update phase (after physics) to prevent 1-frame jitter. Execution order: Input → Game Logic → Physics → Camera → Render.
+- [ ] [TASK-23] Platform collision: Multiple platforms at different heights. Player lands on whichever is below. Horizontal collision with walls (can't walk through). Still AABB, still XY only.
+- [ ] [TASK-24] Test level: Hardcoded platforms (5-6 boxes at various positions) to test jumping between them. Still using colored boxes — no textures yet.
 
 *After this: you have a playable platformer with colored boxes. Ugly but functional.*
 
 ## Phase 7: Walk — Asset Pipeline
 *Load real meshes and textures from disk instead of hardcoding.*
 
-- [ ] [TASK-24] Staging buffers: Move geometry from host-visible to device-local memory via staging copy. Needed for performance and textures.
-- [ ] [TASK-25] Image loading: Integrate `stb_image.h`. Load PNG/JPG → Vulkan image + image view + sampler. Return `TextureHandle`.
-- [ ] [TASK-26] glTF loader: Integrate `cgltf.h`. Parse `.glb` files — extract meshes (positions, normals, UVs, indices) and node transforms. Create entities from nodes.
-- [ ] [TASK-27] Blender test: Model a simple platform level in Blender (ground + 5 platforms + walls). Export as `.glb`. Load in engine. Verify meshes appear at correct transforms.
+- [ ] [TASK-25] VMA integration: Replace all manual `vkAllocateMemory` calls with VulkanMemoryAllocator. Single header, handles sub-allocation, alignment, and memory type selection. Removes the per-resource allocation limit.
+- [ ] [TASK-26] Staging buffers: Move geometry from host-visible to device-local memory via staging copy + transfer queue. Needed for performance and textures.
+- [ ] [TASK-27] Deletion queue: Frame-delayed resource destruction. When game code frees a handle, push Vulkan objects into a per-frame queue. Only vkDestroy once the swapchain fence for that frame has signaled. Prevents GPU-in-use crashes.
+- [ ] [TASK-28] Image loading: Integrate `stb_image.h`. Load PNG/JPG → VMA-allocated Vulkan image + image view + sampler. Return `TextureHandle`.
+- [ ] [TASK-29] glTF loader: Integrate `cgltf.h`. Parse `.glb` files — extract meshes (positions, normals, UVs, indices) and node transforms. Create entities from nodes.
+- [ ] [TASK-30] Collider merging: At level load, detect adjacent static platform colliders and merge them into larger AABBs. Prevents internal edge snagging when player slides across seams between platforms.
+- [ ] [TASK-31] Blender test: Model a simple platform level in Blender (ground + 5 platforms + walls). Export as `.glb`. Load in engine. Verify meshes appear at correct transforms.
 
 *After this: levels come from Blender files.*
 
 ## Phase 8: Walk — Textures & Materials
 *Things stop looking like colored boxes.*
 
-- [ ] [TASK-28] Vertex upgrade: Add `normal[3]` and `uv[2]` to Vertex. Update shaders and pipeline vertex input.
-- [ ] [TASK-29] Descriptor sets: Create per-material descriptor set layout (combined image sampler for diffuse texture). Descriptor pool allocation.
-- [ ] [TASK-30] Material system: `Material` = texture handle + pipeline reference. `MeshRenderer` component gets a `MaterialHandle`. Renderer binds material before drawing.
-- [ ] [TASK-31] Textured level: Apply grass texture to ground, stone/brick to platforms and walls. Load textures referenced by glTF materials.
+- [ ] [TASK-32] Vertex upgrade: Add `normal[3]` and `uv[2]` to Vertex. Update shaders and pipeline vertex input.
+- [ ] [TASK-33] Descriptor sets: Create per-material descriptor set layout (combined image sampler for diffuse texture). Descriptor pool allocation.
+- [ ] [TASK-34] Material system: `Material` = texture handle + pipeline reference. `MeshRenderer` component gets a `MaterialHandle`. Renderer sorts draw list by material before drawing — bind once per material, draw all entities sharing it. Prevents descriptor set thrashing.
+- [ ] [TASK-35] Textured level: Apply grass texture to ground, stone/brick to platforms and walls. Load textures referenced by glTF materials.
 
 *After this: the game has textured surfaces. Looks like an actual game.*
 
 ## Phase 9: Run — Lighting
 *Sun + diffuse shading. Everything looks 3D instead of flat.*
 
-- [ ] [TASK-32] Scene UBO: Global uniform buffer with `sun_direction`, `sun_color`, `ambient_color`. Descriptor set 0, updated per frame.
-- [ ] [TASK-33] Diffuse lighting: Fragment shader computes `max(dot(normal, sunDir), 0) * sun_color + ambient`. Meshes have depth and form.
-- [ ] [TASK-34] Light direction: Sun comes from top-right at an angle. Tweak until platforms cast visible shade differences on their faces.
+- [ ] [TASK-36] Scene UBO: Global uniform buffer with `sun_direction`, `sun_color`, `ambient_color`. Descriptor set 0, updated per frame.
+- [ ] [TASK-37] Diffuse lighting: Fragment shader computes `max(dot(normal, sunDir), 0) * sun_color + ambient`. Meshes have depth and form.
+- [ ] [TASK-38] Light direction: Sun comes from top-right at an angle. Tweak until platforms cast visible shade differences on their faces.
 
 *After this: geometry has shading and depth. Big visual upgrade.*
 
 ## Phase 10: Run — Shadows
 *The cube and platforms cast shadows on the ground.*
 
-- [ ] [TASK-35] Shadow map: Depth-only image (2048x2048). Orthographic projection from sun's POV covering the play area.
-- [ ] [TASK-36] Shadow pass: Second draw pass — minimal depth-only pipeline, render all opaque geometry from light's perspective into shadow map.
-- [ ] [TASK-37] Shadow sampling: Main fragment shader samples shadow map in light-space coordinates. Apply shadow darkening factor.
-- [ ] [TASK-38] Shadow polish: PCF 3x3 for soft edges. Depth bias to fix shadow acne. Test with player moving across platforms.
+- [ ] [TASK-39] Shadow map: Depth-only image (2048x2048). Orthographic projection from sun's POV covering the play area.
+- [ ] [TASK-40] Shadow pass: Second draw pass — minimal depth-only pipeline, render all opaque geometry from light's perspective into shadow map.
+- [ ] [TASK-41] Shadow sampling: Main fragment shader samples shadow map in light-space coordinates. Apply shadow darkening factor.
+- [ ] [TASK-42] Shadow polish: PCF 3x3 for soft edges. Depth bias to fix shadow acne. Test with player moving across platforms.
 
 *After this: real-time shadows. Looks professional.*
 
 ## Phase 11: Run — Sky & Polish
-- [ ] [TASK-39] Procedural sky: Fullscreen quad behind everything. Fragment shader generates gradient (horizon → zenith) + sun disk based on sun direction. No textures needed.
-- [ ] [TASK-40] Background parallax: Background meshes at Z < 0 move slower than foreground (camera offset multiplier). Gives depth to the 2.5D scene.
+- [ ] [TASK-43] Procedural sky: Fullscreen quad behind everything. Fragment shader generates gradient (horizon → zenith) + sun disk based on sun direction. No textures needed.
+- [ ] [TASK-44] Background parallax: Background meshes at Z < 0 move slower than foreground (camera offset multiplier). Gives depth to the 2.5D scene.
 
-## Phase 12: Gameplay — Framework
+## Phase 12: Run — Audio
+*A platformer without sound is lifeless.*
+
+- [ ] [TASK-45] Miniaudio integration: Single-header library. Init audio engine, load WAV/MP3 files, play/stop sounds. `SoundHandle play_sound(path)`.
+- [ ] [TASK-46] Game sounds: Jump, land, coin collect, death. Triggered by events from the event bus (Phase 13).
+- [ ] [TASK-47] Background music: Looping track that plays during gameplay. Pause/resume with game state.
+
+## Phase 13: Gameplay — Framework
 *The plumbing that lets you build any game on top.*
 
-- [ ] [TASK-41] Game state machine: States: `Menu`, `Playing`, `Paused`, `GameOver`. Each has `enter()`, `update(dt)`, `exit()`. Engine calls active state.
-- [ ] [TASK-42] Event bus: Publish/subscribe. `publish(Event)`, `subscribe<EventType>(callback)`. Collision system publishes `TriggerEnter`. Game logic subscribes. Fully decoupled.
-- [ ] [TASK-43] Trigger volumes: `TriggerVolume` component (AABB). System detects player overlap → fires `TriggerEnter`/`TriggerExit` events. Used for pickups, death zones, checkpoints, win zones.
-- [ ] [TASK-44] Game timer: Pauseable game clock, separate from engine time. `set_timer(seconds, callback)` for countdowns, delays, respawns.
+- [ ] [TASK-48] Game state machine: States: `Menu`, `Playing`, `Paused`, `GameOver`. Each has `enter()`, `update(dt)`, `exit()`. Engine calls active state.
+- [ ] [TASK-49] Event bus: Publish/subscribe. `publish(Event)`, `subscribe<EventType>(callback)`. Collision system publishes `TriggerEnter`. Game logic subscribes. Fully decoupled.
+- [ ] [TASK-50] Trigger volumes: `TriggerVolume` component (AABB). System detects player overlap → fires `TriggerEnter`/`TriggerExit` events. Used for pickups, death zones, checkpoints, win zones.
+- [ ] [TASK-51] Game timer: Pauseable game clock, separate from engine time. `set_timer(seconds, callback)` for countdowns, delays, respawns.
 
-## Phase 13: Gameplay — The Game
+## Phase 14: Gameplay — The Game
 *An actual playable 2.5D platformer.*
 
-- [ ] [TASK-45] Player actor: Load a simple mesh from Blender as the player character (can be a simple shape — capsule, robot, whatever). Replaces the colored cube.
-- [ ] [TASK-46] Level loading: A level = `.glb` file. Blender naming convention: `platform_*` → collider, `spawn_player` → start pos, `trigger_exit` → win zone, `pickup_coin_*` → collectible.
-- [ ] [TASK-47] Collectibles: Coin entities that rotate slowly. Player overlap → `TriggerEnter` → increment score → despawn coin. Simple particle burst on collect (optional).
-- [ ] [TASK-48] Win/lose: Reach the exit trigger → level complete. Fall below Y threshold → respawn at last checkpoint. 3 lives or infinite — your call.
-- [ ] [TASK-49] HUD: Draw score and lives as 2D overlay. Simple quad + texture rendering on top of the 3D scene.
-- [ ] [TASK-50] Three levels: Design 3 levels in Blender with increasing difficulty. Level 1: flat with coins. Level 2: gaps and platforms. Level 3: moving platforms (bonus).
+- [ ] [TASK-52] Player actor: Load a simple mesh from Blender as the player character (can be a simple shape — capsule, robot, whatever). Replaces the colored cube.
+- [ ] [TASK-53] Level loading: A level = `.glb` file. Blender naming convention: `platform_*` → collider, `spawn_player` → start pos, `trigger_exit` → win zone, `pickup_coin_*` → collectible.
+- [ ] [TASK-54] Collectibles: Coin entities that rotate slowly. Player overlap → `TriggerEnter` → increment score → despawn coin. Simple particle burst on collect (optional).
+- [ ] [TASK-55] Win/lose: Reach the exit trigger → level complete. Fall below Y threshold → respawn at last checkpoint. 3 lives or infinite — your call.
+- [ ] [TASK-56] HUD: Draw score and lives as 2D overlay. Simple quad + texture rendering on top of the 3D scene.
+- [ ] [TASK-57] Three levels: Design 3 levels in Blender with increasing difficulty. Level 1: flat with coins. Level 2: gaps and platforms. Level 3: moving platforms (bonus).
 
 ---
 
@@ -120,4 +131,4 @@
 - 2026-03-18: TASK-07/08/09 done. WASD input, gravity (9.81), AABB ground collision. Box lands on plane and slides with WASD.
 - 2026-03-18: Added walls around plane edges with XZ collision clamping.
 - 2026-03-18: TASK-10 done. Code split into engine.h/cpp, geometry.h/cpp, input.cpp, renderer.cpp.
-- 2026-03-18: Blueprint updated — target game is a 2.5D platformer. Phases 4-13 mapped out (40 tasks).
+- 2026-03-18: Blueprint and tasklist updated with full roadmap (14 phases, 57 tasks). Incorporated review feedback: fixed timestep, VMA, deletion queue, sparse-set ECS, collider merging, draw sorting, camera execution order, audio phase.

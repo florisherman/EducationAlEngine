@@ -18,7 +18,7 @@ A **2.5D platformer**: 3D rendered, gameplay on the XY plane. Side-scrolling cam
 ├─────────────────────────────┤
 │  Renderer                   │  pipelines, draw calls, passes
 ├─────────────────────────────┤
-│  Vulkan Backend             │  device, swapchain, memory, sync
+│  Vulkan Backend             │  device, swapchain, memory, sync (VMA)
 └─────────────────────────────┘
 ```
 
@@ -31,19 +31,40 @@ A **2.5D platformer**: 3D rendered, gameplay on the XY plane. Side-scrolling cam
 - **Per-swapchain-image sync:** Semaphores, fences, command buffers arrayed to swapchain image count.
 - **Push Constants** for MVP matrix (64 bytes).
 - **Depth buffer:** D32_SFLOAT, device-local.
+- **Memory:** VMA (VulkanMemoryAllocator) — no manual vkAllocateMemory per resource.
 - **Descriptor sets** added later for UBOs, textures, shadow maps.
+- **Deletion queue:** Frame-delayed resource destruction keyed to swapchain fences.
 
 ## Data Model
 - **Vertex (current):** `{ float pos[3]; float color[3]; }` — upgraded later with normals + UVs.
 - **Entity:** uint32 ID. Components attached by type.
 - **Core components:** `Transform`, `MeshRenderer`, `RigidBody`, `BoxCollider`, `TriggerVolume`.
-- **Mesh/Texture/Material:** Handles returned by resource manager. Game code never touches raw Vulkan objects.
+- **Mesh/Texture/Material:** Opaque handles returned by resource manager. Game code never touches raw Vulkan objects.
+
+## ECS Rules
+- **ComponentArray<T>** uses dense array + sparse-set mapping for O(1) lookup.
+- **NEVER cache component pointers.** Systems hold EntityIDs and look up components every frame. Swap-and-pop invalidates raw pointers/indices.
+- Systems iterate component arrays directly — cache-friendly, data-oriented.
 
 ## 2.5D Conventions
 - **Gameplay plane:** XY. Player moves left/right (X), jumps (Y). Z is locked to 0 for gameplay entities.
 - **Camera:** Fixed side-view. `pos = (player.x, player.y + offset_y, cam_distance)`, `target = (player.x, player.y + offset_y, 0)`.
 - **Collision:** AABB in XY only. Z ignored for gameplay.
 - **Level depth:** Background meshes at Z < 0, foreground at Z > 0 for visual parallax.
+
+## Physics Rules
+- **Fixed timestep accumulator** for physics/collision (e.g. 60Hz). Renderer runs at display rate with interpolation. Prevents variable jump heights and collision tunneling.
+- **Internal edge fix:** Merge adjacent static floor colliders at level load, or use raycast-based grounding to avoid seam snagging between adjacent AABBs.
+
+## Frame Execution Order
+Strict phase order prevents camera jitter and 1-frame lag:
+```
+Input → Game Logic → Physics/Collision → Late Update (Camera) → Render
+```
+
+## Renderer Rules
+- **Sort draw list by MaterialHandle** before drawing. Bind pipeline + descriptor set once per material, issue all draw calls for that material. Prevents descriptor set thrashing.
+- **Deletion queue:** When game code frees a resource handle, push Vulkan objects into a per-frame queue. Only call vkDestroy once the corresponding swapchain fence has signaled.
 
 ## Blender → Engine Pipeline
 ```
@@ -53,12 +74,15 @@ Blender (.blend) → export glTF 2.0 (.glb) → cgltf.h loads meshes/transforms/
 - Empties named `spawn_*` → player/enemy spawn points
 - Empties named `trigger_*` → trigger volumes (win zone, death zone, pickup)
 - Materials → map to engine materials by name
+- Adjacent static platforms → merge colliders at load time to prevent edge snagging
 
 ## Tech Stack
 - **OS:** CachyOS (Linux/Arch)
 - **GPU:** NVIDIA RTX 3060 Ti (8GB)
 - **API:** Vulkan 1.3
+- **Memory:** VMA (VulkanMemoryAllocator)
 - **Math:** GLM (radians, depth zero-to-one)
+- **Audio:** Miniaudio (single-header)
 - **Build:** CMake 3.20+, C++20, glslc for SPIR-V
 - **Asset loading:** cgltf.h (glTF), stb_image.h (textures)
 - **Shaders:** GLSL 450, compiled to SPIR-V via glslc
@@ -68,12 +92,13 @@ Blender (.blend) → export glTF 2.0 (.glb) → cgltf.h loads meshes/transforms/
 |-------|------|----------------|
 | 1-3 | Foundation ✅ | Vulkan basics, window, pipeline, geometry |
 | 4 | Crawl: Engine/Game Split | Architecture, abstraction |
-| 5 | Crawl: Components | ECS-lite, data-oriented thinking |
-| 6 | Walk: 2.5D Movement | Platformer physics, side-scroll camera |
-| 7 | Walk: Asset Pipeline | Staging buffers, glTF, loading from disk |
-| 8 | Walk: Textures & Materials | Descriptor sets, samplers, UBOs |
+| 5 | Crawl: Components | ECS-lite, sparse sets, data-oriented thinking |
+| 6 | Walk: 2.5D Movement | Fixed timestep, platformer physics, side-scroll camera |
+| 7 | Walk: Asset Pipeline | VMA, staging buffers, glTF, deletion queue |
+| 8 | Walk: Textures & Materials | Descriptor sets, samplers, UBOs, draw sorting |
 | 9 | Run: Lighting | Normals, diffuse shading, sun |
 | 10 | Run: Shadows | Multi-pass rendering, depth sampling |
-| 11 | Run: Sky & Polish | Skybox/procedural sky |
-| 12 | Gameplay: Framework | State machine, events, timers |
-| 13 | Gameplay: The Game | Objectives, levels, win/lose |
+| 11 | Run: Sky & Polish | Skybox/procedural sky, parallax |
+| 12 | Run: Audio | Miniaudio, spatial sound, game feel |
+| 13 | Gameplay: Framework | State machine, events, timers |
+| 14 | Gameplay: The Game | Objectives, levels, win/lose |
