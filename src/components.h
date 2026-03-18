@@ -5,8 +5,9 @@
 
 // ── Transform ───────────────────────────────────────────────────────
 struct Transform {
-    glm::vec3 position = {0.0f, 0.0f, 0.0f};
-    glm::vec3 scale    = {1.0f, 1.0f, 1.0f};
+    glm::vec3 position      = {0.0f, 0.0f, 0.0f};
+    glm::vec3 prev_position = {0.0f, 0.0f, 0.0f};  // for render interpolation
+    glm::vec3 scale         = {1.0f, 1.0f, 1.0f};
 };
 
 // ── Mesh Renderer ───────────────────────────────────────────────────
@@ -16,11 +17,13 @@ struct MeshRenderer {
 
 // ── RigidBody ───────────────────────────────────────────────────────
 struct RigidBody {
-    glm::vec3 velocity = {0.0f, 0.0f, 0.0f};
+    glm::vec3 velocity    = {0.0f, 0.0f, 0.0f};
     bool      use_gravity = false;
 };
 
 // ── Box Collider ────────────────────────────────────────────────────
 struct BoxCollider {
     glm::vec3 half_extents = {0.5f, 0.5f, 0.5f};
+    bool      is_static    = false;   // static colliders don't move
+    bool      grounded     = false;   // touching ground/platform below
 };

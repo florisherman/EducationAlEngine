@@ -342,7 +342,7 @@ void cleanup() {
     glfwTerminate();
 }
 
-// ── Engine Run ──────────────────────────────────────────────────────
+// ── Engine Run (fixed timestep) ─────────────────────────────────────
 void engine_run(App& app) {
     init_window();
     create_instance();
@@ -358,14 +358,27 @@ void engine_run(App& app) {
 
     app.on_init();
 
+    constexpr float FIXED_DT = 1.0f / 60.0f;
+    constexpr float MAX_FRAME = 0.25f;  // prevent spiral of death
+    float accumulator = 0.0f;
     double last_time = glfwGetTime();
+
     while (!glfwWindowShouldClose(g.window)) {
         double now = glfwGetTime();
-        float dt = (float)(now - last_time);
+        float frame_dt = std::min((float)(now - last_time), MAX_FRAME);
         last_time = now;
+        accumulator += frame_dt;
 
         glfwPollEvents();
-        app.on_update(dt);
+
+        // Fixed timestep updates
+        while (accumulator >= FIXED_DT) {
+            app.on_update(FIXED_DT);
+            accumulator -= FIXED_DT;
+        }
+
+        // Alpha for render interpolation
+        app.on_render(accumulator / FIXED_DT);
         draw_frame();
     }
 

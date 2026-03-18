@@ -84,6 +84,11 @@ struct Engine {
 
     // Draw list
     std::vector<DrawCmd> draw_list;
+
+    // Camera
+    glm::vec3 camera_target = {0.0f, 0.0f, 0.0f};
+    glm::vec3 camera_pos    = {0.0f, 2.0f, 10.0f};
+    float     camera_z_dist = 10.0f;
 };
 
 extern Engine g;
@@ -91,9 +96,10 @@ extern Engine g;
 // ── App Interface ───────────────────────────────────────────────────
 struct App {
     virtual ~App() = default;
-    virtual void on_init()        = 0;
+    virtual void on_init()           = 0;
     virtual void on_update(float dt) = 0;
-    virtual void on_shutdown()    = 0;
+    virtual void on_render(float alpha) = 0;
+    virtual void on_shutdown()       = 0;
 };
 
 void engine_run(App& app);

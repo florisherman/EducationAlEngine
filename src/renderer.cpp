@@ -224,9 +224,9 @@ void draw_frame() {
     vkCmdBeginRendering(cmd, &render_info);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g.pipeline);
 
-    // View/projection (shared)
+    // View/projection from camera state
     float aspect = (float)g.sc_extent.width / (float)g.sc_extent.height;
-    glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 4.0f, 6.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::mat4 view = glm::lookAt(g.camera_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
     glm::mat4 proj = glm::perspective(glm::radians(60.0f), aspect, 0.1f, 100.0f);
     proj[1][1] *= -1.0f;  // Vulkan Y-flip
 
