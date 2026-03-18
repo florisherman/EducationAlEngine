@@ -1,5 +1,4 @@
 #include "engine.h"
-#include "geometry.h"
 
 // ── Shader Module ───────────────────────────────────────────────────
 static VkShaderModule create_shader(const char* path) {
@@ -233,12 +232,11 @@ void draw_frame() {
 
     glm::mat4 vp = proj * view;
 
-    // Cube
-    draw_mesh(cmd, vp * glm::translate(glm::mat4(1.0f), g.box_pos), game_meshes.cube);
+    // Draw all submitted commands
+    for (const auto& dc : g.draw_list)
+        draw_mesh(cmd, vp * dc.transform, dc.mesh);
 
-    // Plane + Walls (static, identity model)
-    draw_mesh(cmd, vp, game_meshes.plane);
-    draw_mesh(cmd, vp, game_meshes.walls);
+    g.draw_list.clear();
 
     vkCmdEndRendering(cmd);
 

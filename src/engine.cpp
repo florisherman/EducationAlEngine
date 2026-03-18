@@ -307,6 +307,11 @@ MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
     return h;
 }
 
+// ── Draw Submission ─────────────────────────────────────────────────
+void submit_draw(MeshHandle mesh, const glm::mat4& transform) {
+    g.draw_list.push_back({mesh, transform});
+}
+
 // ── Cleanup ─────────────────────────────────────────────────────────
 void cleanup() {
     vkDeviceWaitIdle(g.device);
@@ -335,4 +340,35 @@ void cleanup() {
     vkDestroyInstance(g.instance, nullptr);
     glfwDestroyWindow(g.window);
     glfwTerminate();
+}
+
+// ── Engine Run ──────────────────────────────────────────────────────
+void engine_run(App& app) {
+    init_window();
+    create_instance();
+    create_surface();
+    pick_gpu();
+    find_queue_family();
+    create_device();
+    create_swapchain();
+    create_depth_buffer();
+    create_commands();
+    create_sync();
+    create_pipeline();
+
+    app.on_init();
+
+    double last_time = glfwGetTime();
+    while (!glfwWindowShouldClose(g.window)) {
+        double now = glfwGetTime();
+        float dt = (float)(now - last_time);
+        last_time = now;
+
+        glfwPollEvents();
+        app.on_update(dt);
+        draw_frame();
+    }
+
+    app.on_shutdown();
+    cleanup();
 }

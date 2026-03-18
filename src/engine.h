@@ -43,6 +43,12 @@ struct PushConstants {
     glm::mat4 mvp;
 };
 
+// ── Draw Commands ───────────────────────────────────────────────────
+struct DrawCmd {
+    MeshHandle mesh;
+    glm::mat4  transform;
+};
+
 // ── Engine State ────────────────────────────────────────────────────
 struct Engine {
     GLFWwindow*          window       = nullptr;
@@ -76,12 +82,21 @@ struct Engine {
     VkDeviceMemory       depth_mem    = VK_NULL_HANDLE;
     VkImageView          depth_view   = VK_NULL_HANDLE;
 
-    // Box transform
-    glm::vec3 box_pos = {0.0f, 0.0f, 0.0f};
-    glm::vec3 box_vel = {0.0f, 0.0f, 0.0f};
+    // Draw list
+    std::vector<DrawCmd> draw_list;
 };
 
 extern Engine g;
+
+// ── App Interface ───────────────────────────────────────────────────
+struct App {
+    virtual ~App() = default;
+    virtual void on_init()        = 0;
+    virtual void on_update(float dt) = 0;
+    virtual void on_shutdown()    = 0;
+};
+
+void engine_run(App& app);
 
 // ── Helpers ─────────────────────────────────────────────────────────
 [[noreturn]] void die(const char* msg);
@@ -106,5 +121,7 @@ void create_sync();
 void create_pipeline();
 MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
                        const uint16_t* indices, uint32_t idx_count);
+void submit_draw(MeshHandle mesh, const glm::mat4& transform);
+bool key_held(int key);
 void draw_frame();
 void cleanup();
