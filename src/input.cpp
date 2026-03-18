@@ -1,21 +1,18 @@
 #include "engine.h"
 
-constexpr float BOX_SPEED = 2.0f;
+static bool keys[GLFW_KEY_LAST + 1] = {};
 
 static void key_callback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/) {
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         glfwSetWindowShouldClose(window, GLFW_TRUE);
         return;
     }
+    if (key >= 0 && key <= GLFW_KEY_LAST)
+        keys[key] = (action != GLFW_RELEASE);
+}
 
-    bool on = (action != GLFW_RELEASE);
-    switch (key) {
-        case GLFW_KEY_W: g.box_vel.z = on ? -BOX_SPEED : 0.0f; break;
-        case GLFW_KEY_S: g.box_vel.z = on ?  BOX_SPEED : 0.0f; break;
-        case GLFW_KEY_A: g.box_vel.x = on ? -BOX_SPEED : 0.0f; break;
-        case GLFW_KEY_D: g.box_vel.x = on ?  BOX_SPEED : 0.0f; break;
-        default: break;
-    }
+bool key_held(int key) {
+    return (key >= 0 && key <= GLFW_KEY_LAST) ? keys[key] : false;
 }
 
 void init_window() {

@@ -76,6 +76,18 @@ Blender (.blend) → export glTF 2.0 (.glb) → cgltf.h loads meshes/transforms/
 - Materials → map to engine materials by name
 - Adjacent static platforms → merge colliders at load time to prevent edge snagging
 
+## Git Strategy
+```
+main              ← stable, only merged into when a phase is complete
+  └── dev         ← daily work, merge feature branches here
+       └── feature/phase-N-description  ← one branch per phase
+```
+- **main** = always builds and runs. Tag each phase completion (e.g. `v0.4-engine-split`).
+- **dev** = working integration branch. Merge feature branches into dev.
+- **feature/*** = one per phase (e.g. `feature/phase-4-engine-split`). Short-lived — merge to dev and delete.
+- Never commit directly to main.
+- Merge dev → main at phase completion, tag it.
+
 ## Tech Stack
 - **OS:** CachyOS (Linux/Arch)
 - **GPU:** NVIDIA RTX 3060 Ti (8GB)

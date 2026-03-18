@@ -80,5 +80,12 @@ inline constexpr std::array<uint16_t, 24> WALL_INDICES = {{
     12, 14, 13,  12, 15, 14,
 }};
 
-// ── Buffer creation ─────────────────────────────────────────────────
-void create_geometry();
+// ── Mesh handles (set during init) ──────────────────────────────────
+struct GameMeshes {
+    MeshHandle cube;
+    MeshHandle plane;
+    MeshHandle walls;
+};
+
+extern GameMeshes game_meshes;
+void create_game_meshes();
