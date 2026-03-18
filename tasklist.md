@@ -55,11 +55,11 @@
 ## Phase 7: Walk — Asset Pipeline
 *Load real meshes and textures from disk instead of hardcoding.*
 
-- [ ] [TASK-25] VMA integration: Replace all manual `vkAllocateMemory` calls with VulkanMemoryAllocator. Single header, handles sub-allocation, alignment, and memory type selection. Removes the per-resource allocation limit.
-- [ ] [TASK-26] Staging buffers: Move geometry from host-visible to device-local memory via staging copy + transfer queue. Needed for performance and textures.
-- [ ] [TASK-27] Deletion queue: Frame-delayed resource destruction. When game code frees a handle, push Vulkan objects into a per-frame queue. Only vkDestroy once the swapchain fence for that frame has signaled. Prevents GPU-in-use crashes.
-- [ ] [TASK-28] Image loading: Integrate `stb_image.h`. Load PNG/JPG → VMA-allocated Vulkan image + image view + sampler. Return `TextureHandle`.
-- [ ] [TASK-29] glTF loader: Integrate `cgltf.h`. Parse `.glb` files — extract meshes (positions, normals, UVs, indices) and node transforms. Create entities from nodes.
+- [x] [TASK-25] VMA integration: Replace all manual `vkAllocateMemory` calls with VulkanMemoryAllocator. Single header, handles sub-allocation, alignment, and memory type selection. Removes the per-resource allocation limit.
+- [x] [TASK-26] Staging buffers: Move geometry from host-visible to device-local memory via staging copy + transfer queue. Needed for performance and textures.
+- [x] [TASK-27] Deletion queue: Frame-delayed resource destruction. When game code frees a handle, push Vulkan objects into a per-frame queue. Only vkDestroy once the swapchain fence for that frame has signaled. Prevents GPU-in-use crashes.
+- [ ] [TASK-28] Image loading: Integrate `stb_image.h`. Load PNG/JPG → VMA-allocated Vulkan image + image view + sampler. Return `TextureHandle`. *(Blocked on Phase 8 descriptor sets)*
+- [x] [TASK-29] glTF loader: Integrate `cgltf.h`. Parse `.glb` files — extract meshes (positions, normals, UVs, indices) and node transforms. Create entities from nodes.
 - [ ] [TASK-30] Collider merging: At level load, detect adjacent static platform colliders and merge them into larger AABBs. Prevents internal edge snagging when player slides across seams between platforms.
 - [ ] [TASK-31] Blender test: Model a simple platform level in Blender (ground + 5 platforms + walls). Export as `.glb`. Load in engine. Verify meshes appear at correct transforms.
 
@@ -137,3 +137,4 @@
 - 2026-03-18: Phase 5 complete. ECS-lite: EntityManager (free-list pool), ComponentArray<T> (sparse-set, swap-and-pop), Transform/MeshRenderer/RigidBody/BoxCollider components. Render, physics, and collision systems as free functions. Cube/plane/walls migrated to entities. Identical behavior.
 - 2026-03-18: Phase 6 complete. 2.5D platformer: fixed timestep (60Hz accumulator), render interpolation (prev/current lerp), A/D+Space input, jump physics (grounded check), smoothed side-scroll camera, AABB platform collision (least-penetration axis resolve), 6-platform test level. Unit cube mesh for scalable platforms.
 - 2026-03-18: Coin collectibles added as gameplay demo — 5 coins, distance-based pickup, score tracking, World::destroy() for clean entity removal. Codebase-wide naming cleanup: all abbreviated variables renamed to descriptive names. Naming rule added to CLAUDE.md.
+- 2026-03-18: Phase 7 (partial). VMA replaces all manual allocation. Staging buffers for device-local mesh uploads. Per-frame deletion queue. glTF loader (cgltf.h) creates entities from .glb nodes with auto-colliders. TASK-28 (textures) blocked on Phase 8 descriptor sets. TASK-30/31 need Blender files.

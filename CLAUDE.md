@@ -17,9 +17,12 @@ src/
   world.h           — World struct (all component arrays), system declarations
   systems.cpp       — render_system, physics_system, collision_system
   geometry.h/cpp    — Vertex/index data, mesh creation
+  gltf_loader.h/cpp — Load .glb files into entities (cgltf)
+  vma_impl.cpp      — VMA implementation (single TU)
   input.cpp         — Window init, key_held() input query
   renderer.cpp      — Pipeline, draw_frame()
   main.cpp          — PlatformerApp (game logic, entities)
+third_party/        — VMA, stb_image, cgltf (single-header libs)
 shaders/            — GLSL sources (compiled to build/shaders/*.spv)
 blueprint.md        — Architecture, game design, layer diagram
 tasklist.md         — All tasks with status + dev journal

@@ -19,42 +19,72 @@ std::vector<char> read_file(const char* path) {
     return buffer;
 }
 
-uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags properties) {
-    VkPhysicalDeviceMemoryProperties mem_properties;
-    vkGetPhysicalDeviceMemoryProperties(g.gpu, &mem_properties);
-    for (uint32_t i = 0; i < mem_properties.memoryTypeCount; ++i) {
-        if ((type_filter & (1 << i)) &&
-            (mem_properties.memoryTypes[i].propertyFlags & properties) == properties)
-            return i;
-    }
-    die("Failed to find suitable memory type");
-    return 0;
-}
+// ── VMA Buffer Creation (staging → device-local) ────────────────────
+static void create_device_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
+                                 VkBuffer& buffer, VmaAllocation& allocation,
+                                 const void* data) {
+    // Staging buffer (CPU-visible)
+    VkBufferCreateInfo staging_buffer_info{};
+    staging_buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    staging_buffer_info.size  = size;
+    staging_buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 
-void create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
-                   VkBuffer& buffer, VkDeviceMemory& memory, const void* data) {
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size        = size;
-    buffer_info.usage       = usage;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VK_CHECK(vkCreateBuffer(g.device, &buffer_info, nullptr, &buffer));
+    VmaAllocationCreateInfo staging_alloc_info{};
+    staging_alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+    staging_alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                               VMA_ALLOCATION_CREATE_MAPPED_BIT;
 
-    VkMemoryRequirements requirements;
-    vkGetBufferMemoryRequirements(g.device, buffer, &requirements);
+    VkBuffer staging_buffer;
+    VmaAllocation staging_allocation;
+    VmaAllocationInfo staging_info;
+    VK_CHECK(vmaCreateBuffer(g.allocator, &staging_buffer_info, &staging_alloc_info,
+                             &staging_buffer, &staging_allocation, &staging_info));
 
-    VkMemoryAllocateInfo alloc_info{};
-    alloc_info.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    alloc_info.allocationSize  = requirements.size;
-    alloc_info.memoryTypeIndex = find_memory_type(requirements.memoryTypeBits,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VK_CHECK(vkAllocateMemory(g.device, &alloc_info, nullptr, &memory));
-    vkBindBufferMemory(g.device, buffer, memory, 0);
+    std::memcpy(staging_info.pMappedData, data, size);
 
-    void* mapped;
-    vkMapMemory(g.device, memory, 0, size, 0, &mapped);
-    std::memcpy(mapped, data, size);
-    vkUnmapMemory(g.device, memory);
+    // Device-local buffer
+    VkBufferCreateInfo device_buffer_info{};
+    device_buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    device_buffer_info.size  = size;
+    device_buffer_info.usage = usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+
+    VmaAllocationCreateInfo device_alloc_info{};
+    device_alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+    device_alloc_info.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+
+    VK_CHECK(vmaCreateBuffer(g.allocator, &device_buffer_info, &device_alloc_info,
+                             &buffer, &allocation, nullptr));
+
+    // Copy via one-shot command buffer
+    VkCommandBufferAllocateInfo cmd_alloc_info{};
+    cmd_alloc_info.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cmd_alloc_info.commandPool        = g.cmd_pool;
+    cmd_alloc_info.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cmd_alloc_info.commandBufferCount = 1;
+
+    VkCommandBuffer command_buffer;
+    VK_CHECK(vkAllocateCommandBuffers(g.device, &cmd_alloc_info, &command_buffer));
+
+    VkCommandBufferBeginInfo begin_info{};
+    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    VK_CHECK(vkBeginCommandBuffer(command_buffer, &begin_info));
+
+    VkBufferCopy copy_region{};
+    copy_region.size = size;
+    vkCmdCopyBuffer(command_buffer, staging_buffer, buffer, 1, &copy_region);
+
+    VK_CHECK(vkEndCommandBuffer(command_buffer));
+
+    VkSubmitInfo submit_info{};
+    submit_info.sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit_info.commandBufferCount = 1;
+    submit_info.pCommandBuffers    = &command_buffer;
+    VK_CHECK(vkQueueSubmit(g.queue, 1, &submit_info, VK_NULL_HANDLE));
+    vkQueueWaitIdle(g.queue);
+
+    vkFreeCommandBuffers(g.device, g.cmd_pool, 1, &command_buffer);
+    vmaDestroyBuffer(g.allocator, staging_buffer, staging_allocation);
 }
 
 // ── Vulkan Instance ─────────────────────────────────────────────────
@@ -130,7 +160,7 @@ void find_queue_family() {
     die("No suitable queue family");
 }
 
-// ── Logical Device ──────────────────────────────────────────────────
+// ── Logical Device + VMA ────────────────────────────────────────────
 void create_device() {
     float priority = 1.0f;
     VkDeviceQueueCreateInfo queue_info{};
@@ -156,6 +186,14 @@ void create_device() {
 
     VK_CHECK(vkCreateDevice(g.gpu, &device_info, nullptr, &g.device));
     vkGetDeviceQueue(g.device, g.queue_family, 0, &g.queue);
+
+    // VMA allocator
+    VmaAllocatorCreateInfo allocator_info{};
+    allocator_info.physicalDevice = g.gpu;
+    allocator_info.device         = g.device;
+    allocator_info.instance       = g.instance;
+    allocator_info.vulkanApiVersion = VK_API_VERSION_1_3;
+    VK_CHECK(vmaCreateAllocator(&allocator_info, &g.allocator));
 }
 
 // ── Swapchain ───────────────────────────────────────────────────────
@@ -233,17 +271,13 @@ void create_depth_buffer() {
     image_info.samples       = VK_SAMPLE_COUNT_1_BIT;
     image_info.tiling        = VK_IMAGE_TILING_OPTIMAL;
     image_info.usage         = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-    VK_CHECK(vkCreateImage(g.device, &image_info, nullptr, &g.depth_image));
 
-    VkMemoryRequirements requirements;
-    vkGetImageMemoryRequirements(g.device, g.depth_image, &requirements);
+    VmaAllocationCreateInfo alloc_info{};
+    alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+    alloc_info.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
 
-    VkMemoryAllocateInfo alloc_info{};
-    alloc_info.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    alloc_info.allocationSize  = requirements.size;
-    alloc_info.memoryTypeIndex = find_memory_type(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    VK_CHECK(vkAllocateMemory(g.device, &alloc_info, nullptr, &g.depth_mem));
-    vkBindImageMemory(g.device, g.depth_image, g.depth_mem, 0);
+    VK_CHECK(vmaCreateImage(g.allocator, &image_info, &alloc_info,
+                            &g.depth_image, &g.depth_alloc, nullptr));
 
     VkImageViewCreateInfo view_info{};
     view_info.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -291,15 +325,15 @@ void create_sync() {
     }
 }
 
-// ── Mesh Upload ─────────────────────────────────────────────────────
+// ── Mesh Upload (staging → device-local) ────────────────────────────
 MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
                        const uint16_t* indices, uint32_t idx_count) {
     Mesh mesh;
     mesh.idx_count = idx_count;
-    create_buffer(vert_count * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                  mesh.vert_buf, mesh.vert_mem, verts);
-    create_buffer(idx_count * sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-                  mesh.idx_buf, mesh.idx_mem, indices);
+    create_device_buffer(vert_count * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                         mesh.vert_buf, mesh.vert_alloc, verts);
+    create_device_buffer(idx_count * sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                         mesh.idx_buf, mesh.idx_alloc, indices);
 
     MeshHandle handle;
     handle.id = (uint32_t)g.meshes.size();
@@ -312,18 +346,25 @@ void submit_draw(MeshHandle mesh, const glm::mat4& transform) {
     g.draw_list.push_back({mesh, transform});
 }
 
+// ── Deletion Queue ──────────────────────────────────────────────────
+void queue_deletion(std::function<void()> deleter) {
+    g.deletion_queues[g.frame_idx].push_back(std::move(deleter));
+}
+
 // ── Cleanup ─────────────────────────────────────────────────────────
 void cleanup() {
     vkDeviceWaitIdle(g.device);
 
+    // Flush all pending deletions
+    for (auto& queue : g.deletion_queues)
+        for (auto& deleter : queue) deleter();
+    g.deletion_queues.clear();
+
     vkDestroyImageView(g.device, g.depth_view, nullptr);
-    vkDestroyImage(g.device, g.depth_image, nullptr);
-    vkFreeMemory(g.device, g.depth_mem, nullptr);
+    vmaDestroyImage(g.allocator, g.depth_image, g.depth_alloc);
     for (auto& mesh : g.meshes) {
-        vkDestroyBuffer(g.device, mesh.idx_buf, nullptr);
-        vkFreeMemory(g.device, mesh.idx_mem, nullptr);
-        vkDestroyBuffer(g.device, mesh.vert_buf, nullptr);
-        vkFreeMemory(g.device, mesh.vert_mem, nullptr);
+        vmaDestroyBuffer(g.allocator, mesh.idx_buf, mesh.idx_alloc);
+        vmaDestroyBuffer(g.allocator, mesh.vert_buf, mesh.vert_alloc);
     }
     vkDestroyPipeline(g.device, g.pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.pipe_layout, nullptr);
@@ -335,6 +376,7 @@ void cleanup() {
     vkDestroyCommandPool(g.device, g.cmd_pool, nullptr);
     for (auto view : g.sc_views) vkDestroyImageView(g.device, view, nullptr);
     vkDestroySwapchainKHR(g.device, g.swapchain, nullptr);
+    vmaDestroyAllocator(g.allocator);
     vkDestroyDevice(g.device, nullptr);
     vkDestroySurfaceKHR(g.instance, g.surface, nullptr);
     vkDestroyInstance(g.instance, nullptr);
@@ -354,6 +396,7 @@ void engine_run(App& app) {
     create_depth_buffer();
     create_commands();
     create_sync();
+    g.deletion_queues.resize(g.sc_images.size());
     create_pipeline();
 
     app.on_init();

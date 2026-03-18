@@ -9,9 +9,12 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "../third_party/vk_mem_alloc.h"
+
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <iostream>
 #include <vector>
 
@@ -31,11 +34,11 @@ struct Vertex {
 struct MeshHandle { uint32_t id = UINT32_MAX; };
 
 struct Mesh {
-    VkBuffer       vert_buf  = VK_NULL_HANDLE;
-    VkDeviceMemory vert_mem  = VK_NULL_HANDLE;
-    VkBuffer       idx_buf   = VK_NULL_HANDLE;
-    VkDeviceMemory idx_mem   = VK_NULL_HANDLE;
-    uint32_t       idx_count = 0;
+    VkBuffer      vert_buf    = VK_NULL_HANDLE;
+    VmaAllocation vert_alloc  = VK_NULL_HANDLE;
+    VkBuffer      idx_buf     = VK_NULL_HANDLE;
+    VmaAllocation idx_alloc   = VK_NULL_HANDLE;
+    uint32_t      idx_count   = 0;
 };
 
 // ── Push Constants ──────────────────────────────────────────────────
@@ -56,6 +59,7 @@ struct Engine {
     VkSurfaceKHR         surface      = VK_NULL_HANDLE;
     VkPhysicalDevice     gpu          = VK_NULL_HANDLE;
     VkDevice             device       = VK_NULL_HANDLE;
+    VmaAllocator         allocator    = VK_NULL_HANDLE;
     uint32_t             queue_family = 0;
     VkQueue              queue        = VK_NULL_HANDLE;
     VkSwapchainKHR       swapchain    = VK_NULL_HANDLE;
@@ -79,11 +83,14 @@ struct Engine {
 
     // Depth
     VkImage              depth_image  = VK_NULL_HANDLE;
-    VkDeviceMemory       depth_mem    = VK_NULL_HANDLE;
+    VmaAllocation        depth_alloc  = VK_NULL_HANDLE;
     VkImageView          depth_view   = VK_NULL_HANDLE;
 
     // Draw list
     std::vector<DrawCmd> draw_list;
+
+    // Deletion queue (per-frame deferred destruction)
+    std::vector<std::vector<std::function<void()>>> deletion_queues;
 
     // Camera
     glm::vec3 camera_target = {0.0f, 0.0f, 0.0f};
@@ -108,9 +115,6 @@ void engine_run(App& app);
 [[noreturn]] void die(const char* msg);
 #define VK_CHECK(call) do { if ((call) != VK_SUCCESS) die(#call); } while(0)
 
-uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags properties);
-void create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
-                   VkBuffer& buffer, VkDeviceMemory& memory, const void* data);
 std::vector<char> read_file(const char* path);
 
 // ── Subsystem init/cleanup ──────────────────────────────────────────
@@ -128,6 +132,7 @@ void create_pipeline();
 MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
                        const uint16_t* indices, uint32_t idx_count);
 void submit_draw(MeshHandle mesh, const glm::mat4& transform);
+void queue_deletion(std::function<void()> deleter);
 bool key_held(int key);
 void draw_frame();
 void cleanup();

@@ -169,6 +169,11 @@ void draw_frame() {
     vkWaitForFences(g.device, 1, &g.fence_flight[frame_index], VK_TRUE, UINT64_MAX);
     vkResetFences(g.device, 1, &g.fence_flight[frame_index]);
 
+    // Flush deletion queue for this frame (GPU is done with it)
+    for (auto& deleter : g.deletion_queues[frame_index])
+        deleter();
+    g.deletion_queues[frame_index].clear();
+
     uint32_t image_index;
     vkAcquireNextImageKHR(g.device, g.swapchain, UINT64_MAX,
                           g.sem_available[frame_index], VK_NULL_HANDLE, &image_index);
