@@ -36,3 +36,4 @@ continue.md         — Quick-start prompt for continuing work
 - KISS — crawl before walk. No over-engineering.
 - No heavy inheritance. Components and free functions.
 - 10-Second Rule: if a function takes > 10s to grasp, refactor it
+- Naming Rule: use descriptive variable names everywhere. No single-letter (`e`, `m`, `s`) or cryptic abbreviations (`tf`, `rb`, `ci`, `vp`). Names must read like English: `entity`, `mesh`, `transform`, `view_projection`, `buffer_info`.

@@ -10,21 +10,21 @@ void die(const char* msg) {
 }
 
 std::vector<char> read_file(const char* path) {
-    std::ifstream f(path, std::ios::ate | std::ios::binary);
-    if (!f.is_open()) { std::string s = "Cannot open: "; s += path; die(s.c_str()); }
-    auto size = f.tellg();
-    std::vector<char> buf(size);
-    f.seekg(0);
-    f.read(buf.data(), size);
-    return buf;
+    std::ifstream file(path, std::ios::ate | std::ios::binary);
+    if (!file.is_open()) { std::string error = "Cannot open: "; error += path; die(error.c_str()); }
+    auto size = file.tellg();
+    std::vector<char> buffer(size);
+    file.seekg(0);
+    file.read(buffer.data(), size);
+    return buffer;
 }
 
-uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags props) {
-    VkPhysicalDeviceMemoryProperties mem_props;
-    vkGetPhysicalDeviceMemoryProperties(g.gpu, &mem_props);
-    for (uint32_t i = 0; i < mem_props.memoryTypeCount; ++i) {
+uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags properties) {
+    VkPhysicalDeviceMemoryProperties mem_properties;
+    vkGetPhysicalDeviceMemoryProperties(g.gpu, &mem_properties);
+    for (uint32_t i = 0; i < mem_properties.memoryTypeCount; ++i) {
         if ((type_filter & (1 << i)) &&
-            (mem_props.memoryTypes[i].propertyFlags & props) == props)
+            (mem_properties.memoryTypes[i].propertyFlags & properties) == properties)
             return i;
     }
     die("Failed to find suitable memory type");
@@ -32,29 +32,29 @@ uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags props) {
 }
 
 void create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
-                   VkBuffer& buf, VkDeviceMemory& mem, const void* data) {
-    VkBufferCreateInfo bci{};
-    bci.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bci.size        = size;
-    bci.usage       = usage;
-    bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VK_CHECK(vkCreateBuffer(g.device, &bci, nullptr, &buf));
+                   VkBuffer& buffer, VkDeviceMemory& memory, const void* data) {
+    VkBufferCreateInfo buffer_info{};
+    buffer_info.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size        = size;
+    buffer_info.usage       = usage;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VK_CHECK(vkCreateBuffer(g.device, &buffer_info, nullptr, &buffer));
 
-    VkMemoryRequirements req;
-    vkGetBufferMemoryRequirements(g.device, buf, &req);
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(g.device, buffer, &requirements);
 
-    VkMemoryAllocateInfo mai{};
-    mai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    mai.allocationSize  = req.size;
-    mai.memoryTypeIndex = find_memory_type(req.memoryTypeBits,
+    VkMemoryAllocateInfo alloc_info{};
+    alloc_info.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.allocationSize  = requirements.size;
+    alloc_info.memoryTypeIndex = find_memory_type(requirements.memoryTypeBits,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VK_CHECK(vkAllocateMemory(g.device, &mai, nullptr, &mem));
-    vkBindBufferMemory(g.device, buf, mem, 0);
+    VK_CHECK(vkAllocateMemory(g.device, &alloc_info, nullptr, &memory));
+    vkBindBufferMemory(g.device, buffer, memory, 0);
 
     void* mapped;
-    vkMapMemory(g.device, mem, 0, size, 0, &mapped);
+    vkMapMemory(g.device, memory, 0, size, 0, &mapped);
     std::memcpy(mapped, data, size);
-    vkUnmapMemory(g.device, mem);
+    vkUnmapMemory(g.device, memory);
 }
 
 // ── Vulkan Instance ─────────────────────────────────────────────────
@@ -68,19 +68,19 @@ void create_instance() {
     uint32_t glfw_ext_count = 0;
     const char** glfw_exts = glfwGetRequiredInstanceExtensions(&glfw_ext_count);
 
-    VkInstanceCreateInfo ci{};
-    ci.sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    ci.pApplicationInfo        = &app_info;
-    ci.enabledExtensionCount   = glfw_ext_count;
-    ci.ppEnabledExtensionNames = glfw_exts;
+    VkInstanceCreateInfo instance_info{};
+    instance_info.sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    instance_info.pApplicationInfo        = &app_info;
+    instance_info.enabledExtensionCount   = glfw_ext_count;
+    instance_info.ppEnabledExtensionNames = glfw_exts;
 
 #ifndef NDEBUG
     const char* validation[] = {"VK_LAYER_KHRONOS_validation"};
-    ci.enabledLayerCount   = 1;
-    ci.ppEnabledLayerNames = validation;
+    instance_info.enabledLayerCount   = 1;
+    instance_info.ppEnabledLayerNames = validation;
 #endif
 
-    VK_CHECK(vkCreateInstance(&ci, nullptr, &g.instance));
+    VK_CHECK(vkCreateInstance(&instance_info, nullptr, &g.instance));
 }
 
 // ── Surface ─────────────────────────────────────────────────────────
@@ -98,18 +98,18 @@ void pick_gpu() {
     vkEnumeratePhysicalDevices(g.instance, &count, gpus.data());
 
     for (auto& gpu : gpus) {
-        VkPhysicalDeviceProperties props;
-        vkGetPhysicalDeviceProperties(gpu, &props);
-        if (std::strstr(props.deviceName, "3060")) {
+        VkPhysicalDeviceProperties properties;
+        vkGetPhysicalDeviceProperties(gpu, &properties);
+        if (std::strstr(properties.deviceName, "3060")) {
             g.gpu = gpu;
-            std::cout << "GPU: " << props.deviceName << '\n';
+            std::cout << "GPU: " << properties.deviceName << '\n';
             return;
         }
     }
     g.gpu = gpus[0];
-    VkPhysicalDeviceProperties props;
-    vkGetPhysicalDeviceProperties(g.gpu, &props);
-    std::cout << "GPU (fallback): " << props.deviceName << '\n';
+    VkPhysicalDeviceProperties properties;
+    vkGetPhysicalDeviceProperties(g.gpu, &properties);
+    std::cout << "GPU (fallback): " << properties.deviceName << '\n';
 }
 
 // ── Queue Family ────────────────────────────────────────────────────
@@ -133,178 +133,178 @@ void find_queue_family() {
 // ── Logical Device ──────────────────────────────────────────────────
 void create_device() {
     float priority = 1.0f;
-    VkDeviceQueueCreateInfo qci{};
-    qci.sType            = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-    qci.queueFamilyIndex = g.queue_family;
-    qci.queueCount       = 1;
-    qci.pQueuePriorities = &priority;
+    VkDeviceQueueCreateInfo queue_info{};
+    queue_info.sType            = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+    queue_info.queueFamilyIndex = g.queue_family;
+    queue_info.queueCount       = 1;
+    queue_info.pQueuePriorities = &priority;
 
-    const char* exts[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
     VkPhysicalDeviceVulkan13Features features13{};
     features13.sType            = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
     features13.synchronization2 = VK_TRUE;
     features13.dynamicRendering = VK_TRUE;
 
-    VkDeviceCreateInfo dci{};
-    dci.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-    dci.pNext                   = &features13;
-    dci.queueCreateInfoCount    = 1;
-    dci.pQueueCreateInfos       = &qci;
-    dci.enabledExtensionCount   = 1;
-    dci.ppEnabledExtensionNames = exts;
+    VkDeviceCreateInfo device_info{};
+    device_info.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    device_info.pNext                   = &features13;
+    device_info.queueCreateInfoCount    = 1;
+    device_info.pQueueCreateInfos       = &queue_info;
+    device_info.enabledExtensionCount   = 1;
+    device_info.ppEnabledExtensionNames = extensions;
 
-    VK_CHECK(vkCreateDevice(g.gpu, &dci, nullptr, &g.device));
+    VK_CHECK(vkCreateDevice(g.gpu, &device_info, nullptr, &g.device));
     vkGetDeviceQueue(g.device, g.queue_family, 0, &g.queue);
 }
 
 // ── Swapchain ───────────────────────────────────────────────────────
 void create_swapchain() {
-    VkSurfaceCapabilitiesKHR caps;
-    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g.gpu, g.surface, &caps);
+    VkSurfaceCapabilitiesKHR capabilities;
+    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g.gpu, g.surface, &capabilities);
 
-    uint32_t fmt_count = 0;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(g.gpu, g.surface, &fmt_count, nullptr);
-    std::vector<VkSurfaceFormatKHR> fmts(fmt_count);
-    vkGetPhysicalDeviceSurfaceFormatsKHR(g.gpu, g.surface, &fmt_count, fmts.data());
+    uint32_t format_count = 0;
+    vkGetPhysicalDeviceSurfaceFormatsKHR(g.gpu, g.surface, &format_count, nullptr);
+    std::vector<VkSurfaceFormatKHR> formats(format_count);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(g.gpu, g.surface, &format_count, formats.data());
 
-    g.sc_format = fmts[0].format;
-    VkColorSpaceKHR color_space = fmts[0].colorSpace;
-    for (auto& f : fmts) {
-        if (f.format == VK_FORMAT_B8G8R8A8_SRGB) {
-            g.sc_format = f.format;
-            color_space = f.colorSpace;
+    g.sc_format = formats[0].format;
+    VkColorSpaceKHR color_space = formats[0].colorSpace;
+    for (auto& format : formats) {
+        if (format.format == VK_FORMAT_B8G8R8A8_SRGB) {
+            g.sc_format = format.format;
+            color_space = format.colorSpace;
             break;
         }
     }
 
-    g.sc_extent = caps.currentExtent;
+    g.sc_extent = capabilities.currentExtent;
     if (g.sc_extent.width == UINT32_MAX)
         g.sc_extent = {WIN_W, WIN_H};
 
-    uint32_t img_count = caps.minImageCount + 1;
-    if (caps.maxImageCount > 0 && img_count > caps.maxImageCount)
-        img_count = caps.maxImageCount;
+    uint32_t image_count = capabilities.minImageCount + 1;
+    if (capabilities.maxImageCount > 0 && image_count > capabilities.maxImageCount)
+        image_count = capabilities.maxImageCount;
 
-    VkSwapchainCreateInfoKHR sci{};
-    sci.sType            = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-    sci.surface          = g.surface;
-    sci.minImageCount    = img_count;
-    sci.imageFormat      = g.sc_format;
-    sci.imageColorSpace  = color_space;
-    sci.imageExtent      = g.sc_extent;
-    sci.imageArrayLayers = 1;
-    sci.imageUsage       = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    sci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    sci.preTransform     = caps.currentTransform;
-    sci.compositeAlpha   = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    sci.presentMode      = VK_PRESENT_MODE_FIFO_KHR;
-    sci.clipped          = VK_TRUE;
+    VkSwapchainCreateInfoKHR swapchain_info{};
+    swapchain_info.sType            = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+    swapchain_info.surface          = g.surface;
+    swapchain_info.minImageCount    = image_count;
+    swapchain_info.imageFormat      = g.sc_format;
+    swapchain_info.imageColorSpace  = color_space;
+    swapchain_info.imageExtent      = g.sc_extent;
+    swapchain_info.imageArrayLayers = 1;
+    swapchain_info.imageUsage       = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    swapchain_info.preTransform     = capabilities.currentTransform;
+    swapchain_info.compositeAlpha   = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    swapchain_info.presentMode      = VK_PRESENT_MODE_FIFO_KHR;
+    swapchain_info.clipped          = VK_TRUE;
 
-    VK_CHECK(vkCreateSwapchainKHR(g.device, &sci, nullptr, &g.swapchain));
+    VK_CHECK(vkCreateSwapchainKHR(g.device, &swapchain_info, nullptr, &g.swapchain));
 
-    vkGetSwapchainImagesKHR(g.device, g.swapchain, &img_count, nullptr);
-    g.sc_images.resize(img_count);
-    vkGetSwapchainImagesKHR(g.device, g.swapchain, &img_count, g.sc_images.data());
+    vkGetSwapchainImagesKHR(g.device, g.swapchain, &image_count, nullptr);
+    g.sc_images.resize(image_count);
+    vkGetSwapchainImagesKHR(g.device, g.swapchain, &image_count, g.sc_images.data());
 
-    g.sc_views.resize(img_count);
-    for (uint32_t i = 0; i < img_count; ++i) {
-        VkImageViewCreateInfo vci{};
-        vci.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        vci.image    = g.sc_images[i];
-        vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        vci.format   = g.sc_format;
-        vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        VK_CHECK(vkCreateImageView(g.device, &vci, nullptr, &g.sc_views[i]));
+    g.sc_views.resize(image_count);
+    for (uint32_t i = 0; i < image_count; ++i) {
+        VkImageViewCreateInfo view_info{};
+        view_info.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        view_info.image    = g.sc_images[i];
+        view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view_info.format   = g.sc_format;
+        view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VK_CHECK(vkCreateImageView(g.device, &view_info, nullptr, &g.sc_views[i]));
     }
 }
 
 // ── Depth Buffer ────────────────────────────────────────────────────
 void create_depth_buffer() {
-    VkFormat depth_fmt = VK_FORMAT_D32_SFLOAT;
+    VkFormat depth_format = VK_FORMAT_D32_SFLOAT;
 
-    VkImageCreateInfo ici{};
-    ici.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    ici.imageType     = VK_IMAGE_TYPE_2D;
-    ici.format        = depth_fmt;
-    ici.extent        = {g.sc_extent.width, g.sc_extent.height, 1};
-    ici.mipLevels     = 1;
-    ici.arrayLayers   = 1;
-    ici.samples       = VK_SAMPLE_COUNT_1_BIT;
-    ici.tiling        = VK_IMAGE_TILING_OPTIMAL;
-    ici.usage         = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-    VK_CHECK(vkCreateImage(g.device, &ici, nullptr, &g.depth_image));
+    VkImageCreateInfo image_info{};
+    image_info.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    image_info.imageType     = VK_IMAGE_TYPE_2D;
+    image_info.format        = depth_format;
+    image_info.extent        = {g.sc_extent.width, g.sc_extent.height, 1};
+    image_info.mipLevels     = 1;
+    image_info.arrayLayers   = 1;
+    image_info.samples       = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling        = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage         = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    VK_CHECK(vkCreateImage(g.device, &image_info, nullptr, &g.depth_image));
 
-    VkMemoryRequirements req;
-    vkGetImageMemoryRequirements(g.device, g.depth_image, &req);
+    VkMemoryRequirements requirements;
+    vkGetImageMemoryRequirements(g.device, g.depth_image, &requirements);
 
-    VkMemoryAllocateInfo mai{};
-    mai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    mai.allocationSize  = req.size;
-    mai.memoryTypeIndex = find_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    VK_CHECK(vkAllocateMemory(g.device, &mai, nullptr, &g.depth_mem));
+    VkMemoryAllocateInfo alloc_info{};
+    alloc_info.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.allocationSize  = requirements.size;
+    alloc_info.memoryTypeIndex = find_memory_type(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    VK_CHECK(vkAllocateMemory(g.device, &alloc_info, nullptr, &g.depth_mem));
     vkBindImageMemory(g.device, g.depth_image, g.depth_mem, 0);
 
-    VkImageViewCreateInfo vci{};
-    vci.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    vci.image    = g.depth_image;
-    vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    vci.format   = depth_fmt;
-    vci.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
-    VK_CHECK(vkCreateImageView(g.device, &vci, nullptr, &g.depth_view));
+    VkImageViewCreateInfo view_info{};
+    view_info.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image    = g.depth_image;
+    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_info.format   = depth_format;
+    view_info.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+    VK_CHECK(vkCreateImageView(g.device, &view_info, nullptr, &g.depth_view));
 }
 
 // ── Command Pool & Buffers ──────────────────────────────────────────
 void create_commands() {
-    VkCommandPoolCreateInfo pci{};
-    pci.sType            = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    pci.flags            = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    pci.queueFamilyIndex = g.queue_family;
-    VK_CHECK(vkCreateCommandPool(g.device, &pci, nullptr, &g.cmd_pool));
+    VkCommandPoolCreateInfo pool_info{};
+    pool_info.sType            = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    pool_info.flags            = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    pool_info.queueFamilyIndex = g.queue_family;
+    VK_CHECK(vkCreateCommandPool(g.device, &pool_info, nullptr, &g.cmd_pool));
 
-    uint32_t n = (uint32_t)g.sc_images.size();
-    g.cmd_bufs.resize(n);
-    VkCommandBufferAllocateInfo ai{};
-    ai.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    ai.commandPool        = g.cmd_pool;
-    ai.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    ai.commandBufferCount = n;
-    VK_CHECK(vkAllocateCommandBuffers(g.device, &ai, g.cmd_bufs.data()));
+    uint32_t count = (uint32_t)g.sc_images.size();
+    g.cmd_bufs.resize(count);
+    VkCommandBufferAllocateInfo alloc_info{};
+    alloc_info.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    alloc_info.commandPool        = g.cmd_pool;
+    alloc_info.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    alloc_info.commandBufferCount = count;
+    VK_CHECK(vkAllocateCommandBuffers(g.device, &alloc_info, g.cmd_bufs.data()));
 }
 
 // ── Sync Objects ────────────────────────────────────────────────────
 void create_sync() {
-    uint32_t n = (uint32_t)g.sc_images.size();
-    g.sem_available.resize(n);
-    g.sem_finished.resize(n);
-    g.fence_flight.resize(n);
+    uint32_t count = (uint32_t)g.sc_images.size();
+    g.sem_available.resize(count);
+    g.sem_finished.resize(count);
+    g.fence_flight.resize(count);
 
-    VkSemaphoreCreateInfo sci{};
-    sci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    VkFenceCreateInfo fci{};
-    fci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-    for (uint32_t i = 0; i < n; ++i) {
-        VK_CHECK(vkCreateSemaphore(g.device, &sci, nullptr, &g.sem_available[i]));
-        VK_CHECK(vkCreateSemaphore(g.device, &sci, nullptr, &g.sem_finished[i]));
-        VK_CHECK(vkCreateFence(g.device, &fci, nullptr, &g.fence_flight[i]));
+    VkSemaphoreCreateInfo semaphore_info{};
+    semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    VkFenceCreateInfo fence_info{};
+    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    for (uint32_t i = 0; i < count; ++i) {
+        VK_CHECK(vkCreateSemaphore(g.device, &semaphore_info, nullptr, &g.sem_available[i]));
+        VK_CHECK(vkCreateSemaphore(g.device, &semaphore_info, nullptr, &g.sem_finished[i]));
+        VK_CHECK(vkCreateFence(g.device, &fence_info, nullptr, &g.fence_flight[i]));
     }
 }
 
 // ── Mesh Upload ─────────────────────────────────────────────────────
 MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
                        const uint16_t* indices, uint32_t idx_count) {
-    Mesh m;
-    m.idx_count = idx_count;
+    Mesh mesh;
+    mesh.idx_count = idx_count;
     create_buffer(vert_count * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                  m.vert_buf, m.vert_mem, verts);
+                  mesh.vert_buf, mesh.vert_mem, verts);
     create_buffer(idx_count * sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-                  m.idx_buf, m.idx_mem, indices);
+                  mesh.idx_buf, mesh.idx_mem, indices);
 
-    MeshHandle h;
-    h.id = (uint32_t)g.meshes.size();
-    g.meshes.push_back(m);
-    return h;
+    MeshHandle handle;
+    handle.id = (uint32_t)g.meshes.size();
+    g.meshes.push_back(mesh);
+    return handle;
 }
 
 // ── Draw Submission ─────────────────────────────────────────────────
@@ -319,11 +319,11 @@ void cleanup() {
     vkDestroyImageView(g.device, g.depth_view, nullptr);
     vkDestroyImage(g.device, g.depth_image, nullptr);
     vkFreeMemory(g.device, g.depth_mem, nullptr);
-    for (auto& m : g.meshes) {
-        vkDestroyBuffer(g.device, m.idx_buf, nullptr);
-        vkFreeMemory(g.device, m.idx_mem, nullptr);
-        vkDestroyBuffer(g.device, m.vert_buf, nullptr);
-        vkFreeMemory(g.device, m.vert_mem, nullptr);
+    for (auto& mesh : g.meshes) {
+        vkDestroyBuffer(g.device, mesh.idx_buf, nullptr);
+        vkFreeMemory(g.device, mesh.idx_mem, nullptr);
+        vkDestroyBuffer(g.device, mesh.vert_buf, nullptr);
+        vkFreeMemory(g.device, mesh.vert_mem, nullptr);
     }
     vkDestroyPipeline(g.device, g.pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.pipe_layout, nullptr);

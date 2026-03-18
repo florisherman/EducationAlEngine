@@ -10,6 +10,14 @@ struct World {
     ComponentArray<MeshRenderer> renderers;
     ComponentArray<RigidBody>  rigidbodies;
     ComponentArray<BoxCollider> colliders;
+
+    void destroy(Entity e) {
+        if (transforms.has(e))   transforms.remove(e);
+        if (renderers.has(e))    renderers.remove(e);
+        if (rigidbodies.has(e))  rigidbodies.remove(e);
+        if (colliders.has(e))    colliders.remove(e);
+        entities.destroy(e);
+    }
 };
 
 // ── Systems (free functions) ────────────────────────────────────────

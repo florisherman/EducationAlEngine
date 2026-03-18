@@ -108,9 +108,9 @@ void engine_run(App& app);
 [[noreturn]] void die(const char* msg);
 #define VK_CHECK(call) do { if ((call) != VK_SUCCESS) die(#call); } while(0)
 
-uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags props);
+uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags properties);
 void create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
-                   VkBuffer& buf, VkDeviceMemory& mem, const void* data);
+                   VkBuffer& buffer, VkDeviceMemory& memory, const void* data);
 std::vector<char> read_file(const char* path);
 
 // ── Subsystem init/cleanup ──────────────────────────────────────────

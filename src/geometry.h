@@ -94,10 +94,23 @@ inline constexpr std::array<Vertex, 8> UNIT_CUBE_VERTS = {{
 
 // Reuse CUBE_INDICES for unit cube (same topology)
 
+// ── Coin (small yellow unit cube) ───────────────────────────────────
+inline constexpr std::array<Vertex, 8> COIN_VERTS = {{
+    {{-0.5f, -0.5f, -0.5f}, {1.0f, 0.85f, 0.0f}},
+    {{ 0.5f, -0.5f, -0.5f}, {1.0f, 0.85f, 0.0f}},
+    {{ 0.5f,  0.5f, -0.5f}, {1.0f, 0.95f, 0.2f}},
+    {{-0.5f,  0.5f, -0.5f}, {1.0f, 0.95f, 0.2f}},
+    {{-0.5f, -0.5f,  0.5f}, {1.0f, 0.85f, 0.0f}},
+    {{ 0.5f, -0.5f,  0.5f}, {1.0f, 0.85f, 0.0f}},
+    {{ 0.5f,  0.5f,  0.5f}, {1.0f, 0.95f, 0.2f}},
+    {{-0.5f,  0.5f,  0.5f}, {1.0f, 0.95f, 0.2f}},
+}};
+
 // ── Mesh handles (set during init) ──────────────────────────────────
 struct GameMeshes {
     MeshHandle cube;
     MeshHandle platform;
+    MeshHandle coin;
     MeshHandle plane;
     MeshHandle walls;
 };

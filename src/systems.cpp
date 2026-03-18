@@ -5,25 +5,25 @@
 // ── Save Previous Transforms (before physics) ──────────────────────
 void save_prev_transforms(World& world) {
     for (uint32_t i = 0; i < world.transforms.size(); ++i) {
-        auto& tf = world.transforms.data()[i];
-        tf.prev_position = tf.position;
+        auto& transform = world.transforms.data()[i];
+        transform.prev_position = transform.position;
     }
 }
 
 // ── Render System ───────────────────────────────────────────────────
 void render_system(World& world, float alpha) {
     for (uint32_t i = 0; i < world.renderers.size(); ++i) {
-        Entity e = world.renderers.entities()[i];
-        if (!world.transforms.has(e)) continue;
+        Entity entity = world.renderers.entities()[i];
+        if (!world.transforms.has(entity)) continue;
 
-        const auto& tf = world.transforms.get(e);
-        const auto& mr = world.renderers.data()[i];
+        const auto& transform     = world.transforms.get(entity);
+        const auto& mesh_renderer = world.renderers.data()[i];
 
         // Interpolate between previous and current position
-        glm::vec3 pos = glm::mix(tf.prev_position, tf.position, alpha);
-        glm::mat4 model = glm::translate(glm::mat4(1.0f), pos);
-        model = glm::scale(model, tf.scale);
-        submit_draw(mr.mesh, model);
+        glm::vec3 position = glm::mix(transform.prev_position, transform.position, alpha);
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
+        model = glm::scale(model, transform.scale);
+        submit_draw(mesh_renderer.mesh, model);
     }
 }
 
@@ -32,19 +32,19 @@ void physics_system(World& world, float dt) {
     constexpr float GRAVITY = -15.0f;  // tuned for platformer feel
 
     for (uint32_t i = 0; i < world.rigidbodies.size(); ++i) {
-        Entity e = world.rigidbodies.entities()[i];
-        if (!world.transforms.has(e)) continue;
+        Entity entity = world.rigidbodies.entities()[i];
+        if (!world.transforms.has(entity)) continue;
 
-        auto& rb = world.rigidbodies.data()[i];
-        auto& tf = world.transforms.get(e);
+        auto& rigidbody = world.rigidbodies.data()[i];
+        auto& transform = world.transforms.get(entity);
 
-        if (rb.use_gravity)
-            rb.velocity.y += GRAVITY * dt;
+        if (rigidbody.use_gravity)
+            rigidbody.velocity.y += GRAVITY * dt;
 
-        tf.position += rb.velocity * dt;
+        transform.position += rigidbody.velocity * dt;
 
         // Lock Z for 2.5D
-        tf.position.z = 0.0f;
+        transform.position.z = 0.0f;
     }
 }
 
@@ -53,14 +53,14 @@ struct AABB {
     glm::vec3 min, max;
 };
 
-static AABB make_aabb(const glm::vec3& pos, const glm::vec3& half) {
-    return {pos - half, pos + half};
+static AABB make_aabb(const glm::vec3& position, const glm::vec3& half_extents) {
+    return {position - half_extents, position + half_extents};
 }
 
-static bool aabb_overlap(const AABB& a, const AABB& b) {
-    return a.min.x < b.max.x && a.max.x > b.min.x &&
-           a.min.y < b.max.y && a.max.y > b.min.y &&
-           a.min.z < b.max.z && a.max.z > b.min.z;
+static bool aabb_overlap(const AABB& first, const AABB& second) {
+    return first.min.x < second.max.x && first.max.x > second.min.x &&
+           first.min.y < second.max.y && first.max.y > second.min.y &&
+           first.min.z < second.max.z && first.max.z > second.min.z;
 }
 
 // ── Collision System ────────────────────────────────────────────────
@@ -70,58 +70,58 @@ void collision_system(World& world) {
     std::vector<StaticBox> statics;
 
     for (uint32_t i = 0; i < world.colliders.size(); ++i) {
-        Entity e = world.colliders.entities()[i];
-        const auto& col = world.colliders.data()[i];
-        if (!col.is_static) continue;
-        if (!world.transforms.has(e)) continue;
-        const auto& tf = world.transforms.get(e);
-        statics.push_back({make_aabb(tf.position, col.half_extents)});
+        Entity entity = world.colliders.entities()[i];
+        const auto& collider = world.colliders.data()[i];
+        if (!collider.is_static) continue;
+        if (!world.transforms.has(entity)) continue;
+        const auto& transform = world.transforms.get(entity);
+        statics.push_back({make_aabb(transform.position, collider.half_extents)});
     }
 
     // Resolve dynamic colliders against statics
     for (uint32_t i = 0; i < world.colliders.size(); ++i) {
-        Entity e = world.colliders.entities()[i];
-        auto& col = world.colliders.data()[i];
-        if (col.is_static) continue;
-        if (!world.transforms.has(e)) continue;
-        if (!world.rigidbodies.has(e)) continue;
+        Entity entity = world.colliders.entities()[i];
+        auto& collider = world.colliders.data()[i];
+        if (collider.is_static) continue;
+        if (!world.transforms.has(entity)) continue;
+        if (!world.rigidbodies.has(entity)) continue;
 
-        auto& tf = world.transforms.get(e);
-        auto& rb = world.rigidbodies.get(e);
-        col.grounded = false;
+        auto& transform = world.transforms.get(entity);
+        auto& rigidbody = world.rigidbodies.get(entity);
+        collider.grounded = false;
 
-        for (const auto& s : statics) {
-            AABB dyn = make_aabb(tf.position, col.half_extents);
-            if (!aabb_overlap(dyn, s.box)) continue;
+        for (const auto& static_box : statics) {
+            AABB dynamic_box = make_aabb(transform.position, collider.half_extents);
+            if (!aabb_overlap(dynamic_box, static_box.box)) continue;
 
             // Compute penetration on each axis
-            float ox_right = dyn.max.x - s.box.min.x;
-            float ox_left  = s.box.max.x - dyn.min.x;
-            float oy_top   = dyn.max.y - s.box.min.y;
-            float oy_bot   = s.box.max.y - dyn.min.y;
+            float overlap_right  = dynamic_box.max.x - static_box.box.min.x;
+            float overlap_left   = static_box.box.max.x - dynamic_box.min.x;
+            float overlap_top    = dynamic_box.max.y - static_box.box.min.y;
+            float overlap_bottom = static_box.box.max.y - dynamic_box.min.y;
 
-            float pen_x = std::min(ox_right, ox_left);
-            float pen_y = std::min(oy_top, oy_bot);
+            float penetration_x = std::min(overlap_right, overlap_left);
+            float penetration_y = std::min(overlap_top, overlap_bottom);
 
             // Resolve on axis of least penetration
-            if (pen_y < pen_x) {
-                if (oy_top < oy_bot) {
+            if (penetration_y < penetration_x) {
+                if (overlap_top < overlap_bottom) {
                     // Hitting ceiling
-                    tf.position.y -= oy_top;
-                    if (rb.velocity.y > 0.0f) rb.velocity.y = 0.0f;
+                    transform.position.y -= overlap_top;
+                    if (rigidbody.velocity.y > 0.0f) rigidbody.velocity.y = 0.0f;
                 } else {
                     // Landing on top
-                    tf.position.y += oy_bot;
-                    if (rb.velocity.y < 0.0f) rb.velocity.y = 0.0f;
-                    col.grounded = true;
+                    transform.position.y += overlap_bottom;
+                    if (rigidbody.velocity.y < 0.0f) rigidbody.velocity.y = 0.0f;
+                    collider.grounded = true;
                 }
             } else {
-                if (ox_right < ox_left) {
-                    tf.position.x -= ox_right;
+                if (overlap_right < overlap_left) {
+                    transform.position.x -= overlap_right;
                 } else {
-                    tf.position.x += ox_left;
+                    transform.position.x += overlap_left;
                 }
-                rb.velocity.x = 0.0f;
+                rigidbody.velocity.x = 0.0f;
             }
         }
     }
@@ -130,8 +130,8 @@ void collision_system(World& world) {
 // ── Camera System ───────────────────────────────────────────────────
 void camera_system(const glm::vec3& target, float dt) {
     constexpr float SMOOTH = 5.0f;
-    float t = 1.0f - std::exp(-SMOOTH * dt);
-    g.camera_target = glm::mix(g.camera_target, target, t);
+    float interpolation = 1.0f - std::exp(-SMOOTH * dt);
+    g.camera_target = glm::mix(g.camera_target, target, interpolation);
     g.camera_pos.x = g.camera_target.x;
     g.camera_pos.y = g.camera_target.y + 1.5f;
     g.camera_pos.z = g.camera_z_dist;
