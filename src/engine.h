@@ -1,0 +1,113 @@
+#pragma once
+
+#include <vulkan/vulkan.h>
+#define GLFW_INCLUDE_VULKAN
+#include <GLFW/glfw3.h>
+
+#define GLM_FORCE_RADIANS
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <vector>
+
+// ── Config ──────────────────────────────────────────────────────────
+inline constexpr uint32_t WIN_W = 1280;
+inline constexpr uint32_t WIN_H = 720;
+inline constexpr const char* APP_NAME = "EducationAlEngine";
+inline constexpr VkClearColorValue CLEAR_COLOR = {{0.12f, 0.12f, 0.12f, 1.0f}};
+
+// ── Vertex ──────────────────────────────────────────────────────────
+struct Vertex {
+    float pos[3];
+    float color[3];
+};
+
+// ── Push Constants ──────────────────────────────────────────────────
+struct PushConstants {
+    glm::mat4 mvp;
+};
+
+// ── Engine State ────────────────────────────────────────────────────
+struct Engine {
+    GLFWwindow*          window       = nullptr;
+    VkInstance           instance     = VK_NULL_HANDLE;
+    VkSurfaceKHR         surface      = VK_NULL_HANDLE;
+    VkPhysicalDevice     gpu          = VK_NULL_HANDLE;
+    VkDevice             device       = VK_NULL_HANDLE;
+    uint32_t             queue_family = 0;
+    VkQueue              queue        = VK_NULL_HANDLE;
+    VkSwapchainKHR       swapchain    = VK_NULL_HANDLE;
+    VkFormat             sc_format    = VK_FORMAT_UNDEFINED;
+    VkExtent2D           sc_extent    = {};
+    std::vector<VkImage> sc_images;
+    std::vector<VkImageView> sc_views;
+    VkCommandPool                cmd_pool     = VK_NULL_HANDLE;
+    std::vector<VkCommandBuffer> cmd_bufs;
+    std::vector<VkSemaphore>     sem_available;
+    std::vector<VkSemaphore>     sem_finished;
+    std::vector<VkFence>         fence_flight;
+    uint32_t                     frame_idx    = 0;
+
+    // Pipeline
+    VkPipelineLayout     pipe_layout  = VK_NULL_HANDLE;
+    VkPipeline           pipeline     = VK_NULL_HANDLE;
+
+    // Cube geometry
+    VkBuffer             vert_buf     = VK_NULL_HANDLE;
+    VkDeviceMemory       vert_mem     = VK_NULL_HANDLE;
+    VkBuffer             idx_buf      = VK_NULL_HANDLE;
+    VkDeviceMemory       idx_mem      = VK_NULL_HANDLE;
+
+    // Plane geometry
+    VkBuffer             plane_vert_buf = VK_NULL_HANDLE;
+    VkDeviceMemory       plane_vert_mem = VK_NULL_HANDLE;
+    VkBuffer             plane_idx_buf  = VK_NULL_HANDLE;
+    VkDeviceMemory       plane_idx_mem  = VK_NULL_HANDLE;
+
+    // Wall geometry
+    VkBuffer             wall_vert_buf  = VK_NULL_HANDLE;
+    VkDeviceMemory       wall_vert_mem  = VK_NULL_HANDLE;
+    VkBuffer             wall_idx_buf   = VK_NULL_HANDLE;
+    VkDeviceMemory       wall_idx_mem   = VK_NULL_HANDLE;
+
+    // Depth
+    VkImage              depth_image  = VK_NULL_HANDLE;
+    VkDeviceMemory       depth_mem    = VK_NULL_HANDLE;
+    VkImageView          depth_view   = VK_NULL_HANDLE;
+
+    // Box transform
+    glm::vec3 box_pos = {0.0f, 0.0f, 0.0f};
+    glm::vec3 box_vel = {0.0f, 0.0f, 0.0f};
+};
+
+extern Engine g;
+
+// ── Helpers ─────────────────────────────────────────────────────────
+[[noreturn]] void die(const char* msg);
+#define VK_CHECK(call) do { if ((call) != VK_SUCCESS) die(#call); } while(0)
+
+uint32_t find_memory_type(uint32_t type_filter, VkMemoryPropertyFlags props);
+void create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
+                   VkBuffer& buf, VkDeviceMemory& mem, const void* data);
+std::vector<char> read_file(const char* path);
+
+// ── Subsystem init/cleanup ──────────────────────────────────────────
+void init_window();
+void create_instance();
+void create_surface();
+void pick_gpu();
+void find_queue_family();
+void create_device();
+void create_swapchain();
+void create_depth_buffer();
+void create_commands();
+void create_sync();
+void create_geometry();
+void create_pipeline();
+void draw_frame();
+void cleanup();

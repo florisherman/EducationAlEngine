@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.20)
+project(EducationAlEngine LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package(Vulkan REQUIRED)
+find_package(glfw3 REQUIRED)
+find_package(glm REQUIRED)
+
+add_executable(engine
+    src/main.cpp
+    src/engine.cpp
+    src/geometry.cpp
+    src/input.cpp
+    src/renderer.cpp
+)
+
+target_link_libraries(engine PRIVATE
+    Vulkan::Vulkan
+    glfw
+    glm::glm
+)
+
+target_compile_options(engine PRIVATE -Wall -Wextra -Wpedantic)
+
+# ── Shader compilation ──────────────────────────────────────────────
+find_program(GLSLC glslc REQUIRED)
+
+set(SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders)
+set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
+file(MAKE_DIRECTORY ${SHADER_OUT})
+
+file(GLOB SHADERS ${SHADER_DIR}/*.vert ${SHADER_DIR}/*.frag)
+foreach(SHADER ${SHADERS})
+    get_filename_component(FNAME ${SHADER} NAME)
+    set(SPV ${SHADER_OUT}/${FNAME}.spv)
+    add_custom_command(
+        OUTPUT ${SPV}
+        COMMAND ${GLSLC} ${SHADER} -o ${SPV}
+        DEPENDS ${SHADER}
+        COMMENT "Compiling ${FNAME}"
+    )
+    list(APPEND SPV_FILES ${SPV})
+endforeach()
+
+add_custom_target(shaders ALL DEPENDS ${SPV_FILES})
+add_dependencies(engine shaders)
