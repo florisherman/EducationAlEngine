@@ -1,5 +1,4 @@
 #include "engine.h"
-#include "geometry.h"
 
 // ── Shader Module ───────────────────────────────────────────────────
 static VkShaderModule create_shader(const char* path) {
@@ -152,6 +151,18 @@ static void cmd_image_barrier(VkCommandBuffer cmd, VkImage image,
     vkCmdPipelineBarrier2(cmd, &dep);
 }
 
+// ── Draw a mesh by handle ───────────────────────────────────────────
+static void draw_mesh(VkCommandBuffer cmd, const glm::mat4& mvp, MeshHandle h) {
+    const Mesh& m = g.meshes[h.id];
+    PushConstants pc{};
+    pc.mvp = mvp;
+    vkCmdPushConstants(cmd, g.pipe_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+    VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &m.vert_buf, &offset);
+    vkCmdBindIndexBuffer(cmd, m.idx_buf, 0, VK_INDEX_TYPE_UINT16);
+    vkCmdDrawIndexed(cmd, m.idx_count, 1, 0, 0, 0);
+}
+
 // ── Draw Frame ──────────────────────────────────────────────────────
 void draw_frame() {
     uint32_t fi = g.frame_idx;
@@ -220,27 +231,12 @@ void draw_frame() {
     proj[1][1] *= -1.0f;  // Vulkan Y-flip
 
     glm::mat4 vp = proj * view;
-    VkDeviceSize offset = 0;
 
-    // Cube
-    PushConstants pc{};
-    pc.mvp = vp * glm::translate(glm::mat4(1.0f), g.box_pos);
-    vkCmdPushConstants(cmd, g.pipe_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
-    vkCmdBindVertexBuffers(cmd, 0, 1, &g.vert_buf, &offset);
-    vkCmdBindIndexBuffer(cmd, g.idx_buf, 0, VK_INDEX_TYPE_UINT16);
-    vkCmdDrawIndexed(cmd, CUBE_INDICES.size(), 1, 0, 0, 0);
+    // Draw all submitted commands
+    for (const auto& dc : g.draw_list)
+        draw_mesh(cmd, vp * dc.transform, dc.mesh);
 
-    // Plane + Walls (static)
-    pc.mvp = vp;
-    vkCmdPushConstants(cmd, g.pipe_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
-
-    vkCmdBindVertexBuffers(cmd, 0, 1, &g.plane_vert_buf, &offset);
-    vkCmdBindIndexBuffer(cmd, g.plane_idx_buf, 0, VK_INDEX_TYPE_UINT16);
-    vkCmdDrawIndexed(cmd, PLANE_INDICES.size(), 1, 0, 0, 0);
-
-    vkCmdBindVertexBuffers(cmd, 0, 1, &g.wall_vert_buf, &offset);
-    vkCmdBindIndexBuffer(cmd, g.wall_idx_buf, 0, VK_INDEX_TYPE_UINT16);
-    vkCmdDrawIndexed(cmd, WALL_INDICES.size(), 1, 0, 0, 0);
+    g.draw_list.clear();
 
     vkCmdEndRendering(cmd);
 

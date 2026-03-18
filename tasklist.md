@@ -22,9 +22,9 @@
 ## Phase 4: Crawl — Engine/Game Split
 *Separate "what to render" from "how to render." Game code never touches Vulkan.*
 
-- [ ] [TASK-11] Mesh handle: Engine exposes `MeshHandle upload_mesh(vertices, indices)`. Returns an opaque handle. Game code creates meshes at init, gets handles back. Replaces hardcoded `g.vert_buf` etc.
-- [ ] [TASK-12] Draw list: Game pushes `DrawCmd { mesh_handle, transform }` into a list each frame. Renderer consumes the list and does all Vulkan calls. Game doesn't know about pipelines or push constants.
-- [ ] [TASK-13] App interface: `App` struct with `on_init()`, `on_update(dt)`, `on_shutdown()`. Engine owns the loop, calls into the App. Move all game logic (physics, input, collision) into the App side.
+- [x] [TASK-11] Mesh handle: Engine exposes `MeshHandle upload_mesh(vertices, indices)`. Returns an opaque handle. Game code creates meshes at init, gets handles back. Replaces hardcoded `g.vert_buf` etc.
+- [x] [TASK-12] Draw list: Game pushes `DrawCmd { mesh_handle, transform }` into a list each frame. Renderer consumes the list and does all Vulkan calls. Game doesn't know about pipelines or push constants.
+- [x] [TASK-13] App interface: `App` struct with `on_init()`, `on_update(dt)`, `on_shutdown()`. Engine owns the loop, calls into the App. Move all game logic (physics, input, collision) into the App side.
 
 *After this: game code is ~50 lines. Engine is reusable.*
 
@@ -133,3 +133,4 @@
 - 2026-03-18: Added walls around plane edges with XZ collision clamping.
 - 2026-03-18: TASK-10 done. Code split into engine.h/cpp, geometry.h/cpp, input.cpp, renderer.cpp.
 - 2026-03-18: Blueprint and tasklist updated with full roadmap (14 phases, 57 tasks). Incorporated review feedback: fixed timestep, VMA, deletion queue, sparse-set ECS, collider merging, draw sorting, camera execution order, audio phase.
+- 2026-03-18: Phase 4 complete. TASK-11: mesh handle system. TASK-12: draw list (game submits DrawCmds, renderer consumes). TASK-13: App interface (engine_run owns loop, game inherits App). Input refactored to key_held() — game reads raw state. Game code is ~50 lines, engine is reusable.

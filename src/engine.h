@@ -27,9 +27,26 @@ struct Vertex {
     float color[3];
 };
 
+// ── Mesh System ─────────────────────────────────────────────────────
+struct MeshHandle { uint32_t id = UINT32_MAX; };
+
+struct Mesh {
+    VkBuffer       vert_buf  = VK_NULL_HANDLE;
+    VkDeviceMemory vert_mem  = VK_NULL_HANDLE;
+    VkBuffer       idx_buf   = VK_NULL_HANDLE;
+    VkDeviceMemory idx_mem   = VK_NULL_HANDLE;
+    uint32_t       idx_count = 0;
+};
+
 // ── Push Constants ──────────────────────────────────────────────────
 struct PushConstants {
     glm::mat4 mvp;
+};
+
+// ── Draw Commands ───────────────────────────────────────────────────
+struct DrawCmd {
+    MeshHandle mesh;
+    glm::mat4  transform;
 };
 
 // ── Engine State ────────────────────────────────────────────────────
@@ -57,35 +74,29 @@ struct Engine {
     VkPipelineLayout     pipe_layout  = VK_NULL_HANDLE;
     VkPipeline           pipeline     = VK_NULL_HANDLE;
 
-    // Cube geometry
-    VkBuffer             vert_buf     = VK_NULL_HANDLE;
-    VkDeviceMemory       vert_mem     = VK_NULL_HANDLE;
-    VkBuffer             idx_buf      = VK_NULL_HANDLE;
-    VkDeviceMemory       idx_mem      = VK_NULL_HANDLE;
-
-    // Plane geometry
-    VkBuffer             plane_vert_buf = VK_NULL_HANDLE;
-    VkDeviceMemory       plane_vert_mem = VK_NULL_HANDLE;
-    VkBuffer             plane_idx_buf  = VK_NULL_HANDLE;
-    VkDeviceMemory       plane_idx_mem  = VK_NULL_HANDLE;
-
-    // Wall geometry
-    VkBuffer             wall_vert_buf  = VK_NULL_HANDLE;
-    VkDeviceMemory       wall_vert_mem  = VK_NULL_HANDLE;
-    VkBuffer             wall_idx_buf   = VK_NULL_HANDLE;
-    VkDeviceMemory       wall_idx_mem   = VK_NULL_HANDLE;
+    // Meshes
+    std::vector<Mesh>    meshes;
 
     // Depth
     VkImage              depth_image  = VK_NULL_HANDLE;
     VkDeviceMemory       depth_mem    = VK_NULL_HANDLE;
     VkImageView          depth_view   = VK_NULL_HANDLE;
 
-    // Box transform
-    glm::vec3 box_pos = {0.0f, 0.0f, 0.0f};
-    glm::vec3 box_vel = {0.0f, 0.0f, 0.0f};
+    // Draw list
+    std::vector<DrawCmd> draw_list;
 };
 
 extern Engine g;
+
+// ── App Interface ───────────────────────────────────────────────────
+struct App {
+    virtual ~App() = default;
+    virtual void on_init()        = 0;
+    virtual void on_update(float dt) = 0;
+    virtual void on_shutdown()    = 0;
+};
+
+void engine_run(App& app);
 
 // ── Helpers ─────────────────────────────────────────────────────────
 [[noreturn]] void die(const char* msg);
@@ -107,7 +118,10 @@ void create_swapchain();
 void create_depth_buffer();
 void create_commands();
 void create_sync();
-void create_geometry();
 void create_pipeline();
+MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
+                       const uint16_t* indices, uint32_t idx_count);
+void submit_draw(MeshHandle mesh, const glm::mat4& transform);
+bool key_held(int key);
 void draw_frame();
 void cleanup();
