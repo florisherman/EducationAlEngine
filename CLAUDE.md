@@ -11,11 +11,15 @@ cmake --build . --clean-first  # clean rebuild
 ## Project Structure
 ```
 src/
-  engine.h/cpp      — Engine struct, Vulkan init/cleanup, helpers
-  geometry.h/cpp    — Vertex/index data, buffer creation
-  input.cpp         — Window init, key callback
+  engine.h/cpp      — Engine struct, Vulkan init/cleanup, helpers, App interface
+  ecs.h             — EntityManager, ComponentArray<T> (sparse-set)
+  components.h      — Transform, MeshRenderer, RigidBody, BoxCollider
+  world.h           — World struct (all component arrays), system declarations
+  systems.cpp       — render_system, physics_system, collision_system
+  geometry.h/cpp    — Vertex/index data, mesh creation
+  input.cpp         — Window init, key_held() input query
   renderer.cpp      — Pipeline, draw_frame()
-  main.cpp          — Game loop
+  main.cpp          — PlatformerApp (game logic, entities)
 shaders/            — GLSL sources (compiled to build/shaders/*.spv)
 blueprint.md        — Architecture, game design, layer diagram
 tasklist.md         — All tasks with status + dev journal

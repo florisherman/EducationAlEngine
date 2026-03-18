@@ -1,44 +1,48 @@
 #include "engine.h"
 #include "geometry.h"
+#include "world.h"
 
 struct PlatformerApp : App {
-    glm::vec3 box_pos = {0.0f, 0.0f, 0.0f};
-    glm::vec3 box_vel = {0.0f, 0.0f, 0.0f};
+    World world;
+    Entity player = NULL_ENTITY;
 
-    static constexpr float GRAVITY   = -9.81f;
     static constexpr float BOX_SPEED = 2.0f;
 
     void on_init() override {
         create_game_meshes();
+
+        // Player (cube)
+        player = world.entities.create();
+        world.transforms.add(player, {{0.0f, 0.0f, 0.0f}});
+        world.renderers.add(player, {game_meshes.cube});
+        world.rigidbodies.add(player, {{0.0f, 0.0f, 0.0f}, true});
+        world.colliders.add(player, {{BOX_HALF, BOX_HALF, BOX_HALF}});
+
+        // Plane
+        Entity plane = world.entities.create();
+        world.transforms.add(plane, {{0.0f, 0.0f, 0.0f}});
+        world.renderers.add(plane, {game_meshes.plane});
+
+        // Walls
+        Entity walls = world.entities.create();
+        world.transforms.add(walls, {{0.0f, 0.0f, 0.0f}});
+        world.renderers.add(walls, {game_meshes.walls});
     }
 
     void on_update(float dt) override {
-        // Input
-        box_vel.x = 0.0f;
-        box_vel.z = 0.0f;
-        if (key_held(GLFW_KEY_W)) box_vel.z = -BOX_SPEED;
-        if (key_held(GLFW_KEY_S)) box_vel.z =  BOX_SPEED;
-        if (key_held(GLFW_KEY_A)) box_vel.x = -BOX_SPEED;
-        if (key_held(GLFW_KEY_D)) box_vel.x =  BOX_SPEED;
+        // Input → player velocity
+        auto& rb = world.rigidbodies.get(player);
+        rb.velocity.x = 0.0f;
+        rb.velocity.z = 0.0f;
+        if (key_held(GLFW_KEY_W)) rb.velocity.z = -BOX_SPEED;
+        if (key_held(GLFW_KEY_S)) rb.velocity.z =  BOX_SPEED;
+        if (key_held(GLFW_KEY_A)) rb.velocity.x = -BOX_SPEED;
+        if (key_held(GLFW_KEY_D)) rb.velocity.x =  BOX_SPEED;
 
-        // Physics
-        box_vel.y += GRAVITY * dt;
-        box_pos += box_vel * dt;
-
-        // AABB collision
-        constexpr float WALL_LIMIT = PLANE_HALF - BOX_HALF;
-
-        if (box_pos.y - BOX_HALF <= PLANE_Y) {
-            box_pos.y = PLANE_Y + BOX_HALF;
-            box_vel.y = 0.0f;
-        }
-        box_pos.x = glm::clamp(box_pos.x, -WALL_LIMIT, WALL_LIMIT);
-        box_pos.z = glm::clamp(box_pos.z, -WALL_LIMIT, WALL_LIMIT);
-
-        // Submit draws
-        submit_draw(game_meshes.cube, glm::translate(glm::mat4(1.0f), box_pos));
-        submit_draw(game_meshes.plane, glm::mat4(1.0f));
-        submit_draw(game_meshes.walls, glm::mat4(1.0f));
+        // Systems
+        physics_system(world, dt);
+        collision_system(world);
+        render_system(world);
     }
 
     void on_shutdown() override {}

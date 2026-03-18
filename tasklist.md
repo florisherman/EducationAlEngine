@@ -31,11 +31,11 @@
 ## Phase 5: Crawl — Component System (ECS-lite)
 *Entities are IDs. Components are data. Systems are functions. No inheritance.*
 
-- [ ] [TASK-14] Entity manager: `uint32_t` IDs, create/destroy, alive/dead tracking. Simple pool — not a full archetype ECS.
-- [ ] [TASK-15] Component storage: `ComponentArray<T>` — dense array with sparse-set mapping for O(1) lookup. NEVER cache component pointers (swap-and-pop invalidates them). Start with `Transform` and `MeshRenderer`.
-- [ ] [TASK-16] Render system: Iterates all entities with `Transform` + `MeshRenderer`, builds draw list automatically. Replaces manual draw calls.
-- [ ] [TASK-17] Physics components: `RigidBody` (velocity, gravity flag) and `BoxCollider` (half-extents). Physics system and collision system iterate these instead of using globals.
-- [ ] [TASK-18] Migrate game: Cube, plane, walls become entities with components. All game state lives in components. Verify identical behavior.
+- [x] [TASK-14] Entity manager: `uint32_t` IDs, create/destroy, alive/dead tracking. Simple pool — not a full archetype ECS.
+- [x] [TASK-15] Component storage: `ComponentArray<T>` — dense array with sparse-set mapping for O(1) lookup. NEVER cache component pointers (swap-and-pop invalidates them). Start with `Transform` and `MeshRenderer`.
+- [x] [TASK-16] Render system: Iterates all entities with `Transform` + `MeshRenderer`, builds draw list automatically. Replaces manual draw calls.
+- [x] [TASK-17] Physics components: `RigidBody` (velocity, gravity flag) and `BoxCollider` (half-extents). Physics system and collision system iterate these instead of using globals.
+- [x] [TASK-18] Migrate game: Cube, plane, walls become entities with components. All game state lives in components. Verify identical behavior.
 
 *After this: adding a new object = spawn entity + attach components.*
 
@@ -134,3 +134,4 @@
 - 2026-03-18: TASK-10 done. Code split into engine.h/cpp, geometry.h/cpp, input.cpp, renderer.cpp.
 - 2026-03-18: Blueprint and tasklist updated with full roadmap (14 phases, 57 tasks). Incorporated review feedback: fixed timestep, VMA, deletion queue, sparse-set ECS, collider merging, draw sorting, camera execution order, audio phase.
 - 2026-03-18: Phase 4 complete. TASK-11: mesh handle system. TASK-12: draw list (game submits DrawCmds, renderer consumes). TASK-13: App interface (engine_run owns loop, game inherits App). Input refactored to key_held() — game reads raw state. Game code is ~50 lines, engine is reusable.
+- 2026-03-18: Phase 5 complete. ECS-lite: EntityManager (free-list pool), ComponentArray<T> (sparse-set, swap-and-pop), Transform/MeshRenderer/RigidBody/BoxCollider components. Render, physics, and collision systems as free functions. Cube/plane/walls migrated to entities. Identical behavior.
