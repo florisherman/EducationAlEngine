@@ -15,6 +15,7 @@ add_executable(engine
     src/geometry.cpp
     src/input.cpp
     src/renderer.cpp
+    src/systems.cpp
 )
 
 target_link_libraries(engine PRIVATE
