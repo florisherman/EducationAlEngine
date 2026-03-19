@@ -22,6 +22,11 @@ struct RigidBody {
     bool      use_gravity = false;
 };
 
+// ── Parallax Layer (background depth effect) ────────────────────────
+struct ParallaxLayer {
+    float depth_factor = 0.5f;  // 0 = static background, 1 = normal foreground
+};
+
 // ── Box Collider ────────────────────────────────────────────────────
 struct BoxCollider {
     glm::vec3 half_extents = {0.5f, 0.5f, 0.5f};

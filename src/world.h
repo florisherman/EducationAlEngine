@@ -9,13 +9,15 @@ struct World {
     ComponentArray<Transform>  transforms;
     ComponentArray<MeshRenderer> renderers;
     ComponentArray<RigidBody>  rigidbodies;
-    ComponentArray<BoxCollider> colliders;
+    ComponentArray<BoxCollider>   colliders;
+    ComponentArray<ParallaxLayer> parallax_layers;
 
     void destroy(Entity e) {
-        if (transforms.has(e))   transforms.remove(e);
-        if (renderers.has(e))    renderers.remove(e);
-        if (rigidbodies.has(e))  rigidbodies.remove(e);
-        if (colliders.has(e))    colliders.remove(e);
+        if (transforms.has(e))       transforms.remove(e);
+        if (renderers.has(e))        renderers.remove(e);
+        if (rigidbodies.has(e))      rigidbodies.remove(e);
+        if (colliders.has(e))        colliders.remove(e);
+        if (parallax_layers.has(e))  parallax_layers.remove(e);
         entities.destroy(e);
     }
 };

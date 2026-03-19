@@ -21,6 +21,15 @@ void render_system(World& world, float alpha) {
 
         // Interpolate between previous and current position
         glm::vec3 position = glm::mix(transform.prev_position, transform.position, alpha);
+
+        // Parallax: offset position to counteract camera movement
+        if (world.parallax_layers.has(entity)) {
+            float depth_factor = world.parallax_layers.get(entity).depth_factor;
+            glm::vec3 parallax_offset = g.camera_target * (1.0f - depth_factor);
+            parallax_offset.z = 0.0f;
+            position += parallax_offset;
+        }
+
         glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
         model = glm::scale(model, transform.scale);
         submit_draw(mesh_renderer.mesh, mesh_renderer.material, model);

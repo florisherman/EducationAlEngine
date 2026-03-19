@@ -717,6 +717,8 @@ void cleanup() {
     vkDestroyDescriptorSetLayout(g.device, g.shadow_layout, nullptr);
     vkDestroyDescriptorSetLayout(g.device, g.scene_layout, nullptr);
     vkDestroyDescriptorSetLayout(g.device, g.material_layout, nullptr);
+    vkDestroyPipeline(g.device, g.sky_pipeline, nullptr);
+    vkDestroyPipelineLayout(g.device, g.sky_pipe_layout, nullptr);
     vkDestroyPipeline(g.device, g.shadow_pipeline, nullptr);
     vkDestroyPipeline(g.device, g.pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.pipe_layout, nullptr);
