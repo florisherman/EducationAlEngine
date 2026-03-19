@@ -87,10 +87,10 @@
 ## Phase 10: Run — Shadows
 *The cube and platforms cast shadows on the ground.*
 
-- [ ] [TASK-39] Shadow map: Depth-only image (2048x2048). Orthographic projection from sun's POV covering the play area.
-- [ ] [TASK-40] Shadow pass: Second draw pass — minimal depth-only pipeline, render all opaque geometry from light's perspective into shadow map.
-- [ ] [TASK-41] Shadow sampling: Main fragment shader samples shadow map in light-space coordinates. Apply shadow darkening factor.
-- [ ] [TASK-42] Shadow polish: PCF 3x3 for soft edges. Depth bias to fix shadow acne. Test with player moving across platforms.
+- [x] [TASK-39] Shadow map: 2048x2048 depth image, comparison sampler, orthographic projection from sun following camera target.
+- [x] [TASK-40] Shadow pass: Depth-only pipeline (vertex-only, no fragment shader), front-face culling, depth bias (1.5/1.75).
+- [x] [TASK-41] Shadow sampling: sampler2DShadow in fragment shader, light-space position passed from vertex shader via scene UBO light_vp matrix.
+- [x] [TASK-42] Shadow polish: PCF 3x3 for soft edges. Depth bias + front-face culling eliminates shadow acne.
 
 *After this: real-time shadows. Looks professional.*
 
@@ -141,3 +141,4 @@
 - 2026-03-18: TASK-31 done. Blender level (level_v2_sample.glb) with 10 platforms + ground loaded via glTF loader. CMake copies .glb files to build/levels/. Hardcoded platform spawns replaced. Phase 7 complete (TASK-28 deferred to Phase 8, TASK-30 deferred until seam issues arise).
 - 2026-03-19: Phase 8 complete. TASK-32: Vertex upgraded (pos+normal+uv+color), shaders+pipeline updated. TASK-33: Descriptor sets (combined image sampler layout, pool, per-texture sets). TASK-34: Material system (MaterialHandle, draw sort by material, bind per change, default 1x1 white texture). TASK-28: stb_image integrated. TASK-35: Procedural textures — grass (green checkerboard), stone (grey brick pattern), wall (reddish-brown brick). Assigned by glTF node name. Fragment shader: texel * vertex_color.
 - 2026-03-19: Phase 9 complete. TASK-36: Scene UBO (per-frame uniform buffers, descriptor set 1). TASK-37: Diffuse lighting (N·L + ambient in fragment shader, normals via model matrix push constant). TASK-38: Sun top-right (0.4, 0.8, 0.3), warm white sun, cool ambient. Push constants now 128 bytes (mvp + model).
+- 2026-03-19: Phase 10 complete. Shadow mapping: 2048x2048 depth image, shadow pass with depth-only pipeline (vertex-only, front-face cull, depth bias), PCF 3x3 in fragment shader. Orthographic light follows camera target. Three descriptor sets: material (0), scene UBO (1), shadow map (2).

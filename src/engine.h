@@ -66,6 +66,7 @@ struct SceneData {
     glm::vec4 sun_direction;   // xyz = normalized direction TO sun, w unused
     glm::vec4 sun_color;       // rgb, a unused
     glm::vec4 ambient_color;   // rgb, a unused
+    glm::mat4 light_vp;        // light-space view-projection for shadow mapping
 };
 
 // ── Push Constants ──────────────────────────────────────────────────
@@ -104,12 +105,14 @@ struct Engine {
     uint32_t                     frame_idx    = 0;
 
     // Pipeline
-    VkPipelineLayout     pipe_layout  = VK_NULL_HANDLE;
-    VkPipeline           pipeline     = VK_NULL_HANDLE;
+    VkPipelineLayout     pipe_layout       = VK_NULL_HANDLE;
+    VkPipeline           pipeline          = VK_NULL_HANDLE;
+    VkPipeline           shadow_pipeline   = VK_NULL_HANDLE;
 
     // Descriptors
     VkDescriptorSetLayout material_layout   = VK_NULL_HANDLE;  // set 0: texture sampler
     VkDescriptorSetLayout scene_layout      = VK_NULL_HANDLE;  // set 1: scene UBO
+    VkDescriptorSetLayout shadow_layout     = VK_NULL_HANDLE;  // set 2: shadow map sampler
     VkDescriptorPool      descriptor_pool   = VK_NULL_HANDLE;
 
     // Per-frame scene UBO
@@ -130,6 +133,14 @@ struct Engine {
     VkImage              depth_image  = VK_NULL_HANDLE;
     VmaAllocation        depth_alloc  = VK_NULL_HANDLE;
     VkImageView          depth_view   = VK_NULL_HANDLE;
+
+    // Shadow map
+    static constexpr uint32_t SHADOW_MAP_SIZE = 2048;
+    VkImage              shadow_image   = VK_NULL_HANDLE;
+    VmaAllocation        shadow_alloc   = VK_NULL_HANDLE;
+    VkImageView          shadow_view    = VK_NULL_HANDLE;
+    VkSampler            shadow_sampler = VK_NULL_HANDLE;
+    VkDescriptorSet      shadow_descriptor_set = VK_NULL_HANDLE;
 
     // Draw list
     std::vector<DrawCmd> draw_list;
@@ -174,6 +185,7 @@ void create_depth_buffer();
 void create_commands();
 void create_sync();
 void create_pipeline();
+void create_shadow_map();
 MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
                        const uint16_t* indices, uint32_t idx_count);
 TextureHandle load_texture(const char* path);
