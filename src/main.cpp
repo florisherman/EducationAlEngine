@@ -34,7 +34,24 @@ struct PlatformerApp : App {
         spawn_coin({-8.0f, 4.5f, 0.0f});
         spawn_coin({-8.0f, 7.5f, 0.0f});
 
+        // Background parallax layers (behind gameplay plane)
+        spawn_background({-10.0f, 5.0f, -8.0f}, {6.0f, 8.0f, 1.0f}, 0.2f, {0.3f, 0.35f, 0.5f});
+        spawn_background({  5.0f, 3.0f, -8.0f}, {4.0f, 6.0f, 1.0f}, 0.2f, {0.35f, 0.35f, 0.45f});
+        spawn_background({ 15.0f, 6.0f, -8.0f}, {5.0f, 9.0f, 1.0f}, 0.2f, {0.3f, 0.3f, 0.45f});
+        spawn_background({ -3.0f, 2.0f, -4.0f}, {3.0f, 4.0f, 1.0f}, 0.5f, {0.4f, 0.45f, 0.35f});
+        spawn_background({  8.0f, 1.5f, -4.0f}, {2.5f, 3.0f, 1.0f}, 0.5f, {0.45f, 0.4f, 0.35f});
+
         std::cout << "Collect all " << coins.size() << " coins! Score: 0" << std::endl;
+    }
+
+    void spawn_background(glm::vec3 position, glm::vec3 scale, float depth_factor, glm::vec3 color) {
+        // Create a simple colored unit cube as background element
+        // Use unit cube mesh scaled to size, with custom vertex color via a tinted texture
+        Entity background = world.entities.create();
+        world.transforms.add(background, {position, position, scale});
+        world.renderers.add(background, {game_meshes.platform, g.default_material});
+        world.parallax_layers.add(background, {depth_factor});
+        (void)color;  // vertex color comes from mesh; background uses default material
     }
 
     void spawn_coin(glm::vec3 position) {

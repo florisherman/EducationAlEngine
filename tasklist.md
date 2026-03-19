@@ -95,8 +95,8 @@
 *After this: real-time shadows. Looks professional.*
 
 ## Phase 11: Run — Sky & Polish
-- [ ] [TASK-43] Procedural sky: Fullscreen quad behind everything. Fragment shader generates gradient (horizon → zenith) + sun disk based on sun direction. No textures needed.
-- [ ] [TASK-44] Background parallax: Background meshes at Z < 0 move slower than foreground (camera offset multiplier). Gives depth to the 2.5D scene.
+- [x] [TASK-43] Procedural sky: Fullscreen quad behind everything. Fragment shader generates gradient (horizon → zenith) + sun disk based on sun direction. No textures needed.
+- [x] [TASK-44] Background parallax: Background meshes at Z < 0 move slower than foreground (camera offset multiplier). Gives depth to the 2.5D scene.
 
 ## Phase 12: Run — Audio
 *A platformer without sound is lifeless.*
@@ -142,3 +142,4 @@
 - 2026-03-19: Phase 8 complete. TASK-32: Vertex upgraded (pos+normal+uv+color), shaders+pipeline updated. TASK-33: Descriptor sets (combined image sampler layout, pool, per-texture sets). TASK-34: Material system (MaterialHandle, draw sort by material, bind per change, default 1x1 white texture). TASK-28: stb_image integrated. TASK-35: Procedural textures — grass (green checkerboard), stone (grey brick pattern), wall (reddish-brown brick). Assigned by glTF node name. Fragment shader: texel * vertex_color.
 - 2026-03-19: Phase 9 complete. TASK-36: Scene UBO (per-frame uniform buffers, descriptor set 1). TASK-37: Diffuse lighting (N·L + ambient in fragment shader, normals via model matrix push constant). TASK-38: Sun top-right (0.4, 0.8, 0.3), warm white sun, cool ambient. Push constants now 128 bytes (mvp + model).
 - 2026-03-19: Phase 10 complete. Shadow mapping: 2048x2048 depth image, shadow pass with depth-only pipeline (vertex-only, front-face cull, depth bias), PCF 3x3 in fragment shader. Orthographic light follows camera target. Three descriptor sets: material (0), scene UBO (1), shadow map (2).
+- 2026-03-19: Phase 11 complete. TASK-43: Procedural sky — fullscreen triangle (vertex ID, no buffer), sky.vert/sky.frag shaders, inverse_vp in scene UBO for world-ray unprojection, gradient + sun disk + glow. TASK-44: Background parallax — ParallaxLayer component with depth_factor, render system offsets position to counteract camera movement, 5 background boxes at Z=-4/-8 with 0.2/0.5 depth factors.

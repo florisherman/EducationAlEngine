@@ -67,6 +67,7 @@ struct SceneData {
     glm::vec4 sun_color;       // rgb, a unused
     glm::vec4 ambient_color;   // rgb, a unused
     glm::mat4 light_vp;        // light-space view-projection for shadow mapping
+    glm::mat4 inverse_vp;      // inverse view-projection for sky ray direction
 };
 
 // ── Push Constants ──────────────────────────────────────────────────
@@ -108,6 +109,8 @@ struct Engine {
     VkPipelineLayout     pipe_layout       = VK_NULL_HANDLE;
     VkPipeline           pipeline          = VK_NULL_HANDLE;
     VkPipeline           shadow_pipeline   = VK_NULL_HANDLE;
+    VkPipelineLayout     sky_pipe_layout   = VK_NULL_HANDLE;
+    VkPipeline           sky_pipeline      = VK_NULL_HANDLE;
 
     // Descriptors
     VkDescriptorSetLayout material_layout   = VK_NULL_HANDLE;  // set 0: texture sampler

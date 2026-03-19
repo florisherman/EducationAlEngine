@@ -206,6 +206,62 @@ void create_pipeline() {
 
     VK_CHECK(vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &shadow_pipeline_info, nullptr, &g.shadow_pipeline));
 
+    // ── Sky pipeline (fullscreen triangle, no vertex input) ─────────
+    VkShaderModule sky_vert = create_shader("shaders/sky.vert.spv");
+    VkShaderModule sky_frag = create_shader("shaders/sky.frag.spv");
+
+    VkPipelineShaderStageCreateInfo sky_stages[2]{};
+    sky_stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    sky_stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
+    sky_stages[0].module = sky_vert;
+    sky_stages[0].pName  = "main";
+    sky_stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    sky_stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
+    sky_stages[1].module = sky_frag;
+    sky_stages[1].pName  = "main";
+
+    // Sky only needs scene UBO (set 1)
+    VkPipelineLayoutCreateInfo sky_layout_info{};
+    sky_layout_info.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    sky_layout_info.setLayoutCount         = 3;
+    sky_layout_info.pSetLayouts            = set_layouts;  // reuse same layout
+    sky_layout_info.pushConstantRangeCount = 0;
+    VK_CHECK(vkCreatePipelineLayout(g.device, &sky_layout_info, nullptr, &g.sky_pipe_layout));
+
+    VkPipelineVertexInputStateCreateInfo sky_vertex_input{};
+    sky_vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+
+    VkPipelineDepthStencilStateCreateInfo sky_depth_stencil{};
+    sky_depth_stencil.sType            = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+    sky_depth_stencil.depthTestEnable  = VK_TRUE;
+    sky_depth_stencil.depthWriteEnable = VK_FALSE;
+    sky_depth_stencil.depthCompareOp   = VK_COMPARE_OP_LESS_OR_EQUAL;
+
+    VkPipelineRasterizationStateCreateInfo sky_rasterization{};
+    sky_rasterization.sType       = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    sky_rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+    sky_rasterization.cullMode    = VK_CULL_MODE_NONE;
+    sky_rasterization.frontFace   = VK_FRONT_FACE_CLOCKWISE;
+    sky_rasterization.lineWidth   = 1.0f;
+
+    VkGraphicsPipelineCreateInfo sky_pipeline_info{};
+    sky_pipeline_info.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    sky_pipeline_info.pNext               = &dynamic_rendering;
+    sky_pipeline_info.stageCount          = 2;
+    sky_pipeline_info.pStages             = sky_stages;
+    sky_pipeline_info.pVertexInputState   = &sky_vertex_input;
+    sky_pipeline_info.pInputAssemblyState = &input_assembly;
+    sky_pipeline_info.pViewportState      = &viewport_state;
+    sky_pipeline_info.pRasterizationState = &sky_rasterization;
+    sky_pipeline_info.pMultisampleState   = &multisample;
+    sky_pipeline_info.pDepthStencilState  = &sky_depth_stencil;
+    sky_pipeline_info.pColorBlendState    = &color_blend;
+    sky_pipeline_info.layout              = g.sky_pipe_layout;
+
+    VK_CHECK(vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &sky_pipeline_info, nullptr, &g.sky_pipeline));
+
+    vkDestroyShaderModule(g.device, sky_vert, nullptr);
+    vkDestroyShaderModule(g.device, sky_frag, nullptr);
     vkDestroyShaderModule(g.device, shadow_vertex, nullptr);
     vkDestroyShaderModule(g.device, vertex_shader, nullptr);
     vkDestroyShaderModule(g.device, fragment_shader, nullptr);
@@ -280,12 +336,20 @@ void draw_frame() {
     light_proj[1][1] *= -1.0f;  // Vulkan Y-flip
     glm::mat4 light_vp = light_proj * light_view;
 
+    // Compute view/projection early (needed for scene UBO + drawing)
+    float aspect_ratio = (float)g.sc_extent.width / (float)g.sc_extent.height;
+    glm::mat4 view = glm::lookAt(g.camera_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::mat4 projection = glm::perspective(glm::radians(60.0f), aspect_ratio, 0.1f, 100.0f);
+    projection[1][1] *= -1.0f;  // Vulkan Y-flip
+    glm::mat4 view_projection = projection * view;
+
     // Update scene UBO
     SceneData scene{};
     scene.sun_direction = glm::vec4(sun_direction, 0.0f);
     scene.sun_color     = glm::vec4(1.0f, 0.95f, 0.85f, 1.0f);
     scene.ambient_color = glm::vec4(0.15f, 0.15f, 0.2f, 1.0f);
     scene.light_vp      = light_vp;
+    scene.inverse_vp    = glm::inverse(view_projection);
     std::memcpy(g.scene_ubo_mapped[frame_index], &scene, sizeof(scene));
 
     // ── Shadow Pass ─────────────────────────────────────────────────
@@ -383,13 +447,6 @@ void draw_frame() {
     vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             g.pipe_layout, 2, 1, &g.shadow_descriptor_set, 0, nullptr);
 
-    // View/projection from camera state
-    float aspect_ratio = (float)g.sc_extent.width / (float)g.sc_extent.height;
-    glm::mat4 view = glm::lookAt(g.camera_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
-    glm::mat4 projection = glm::perspective(glm::radians(60.0f), aspect_ratio, 0.1f, 100.0f);
-    projection[1][1] *= -1.0f;  // Vulkan Y-flip
-    glm::mat4 view_projection = projection * view;
-
     // Sort draw list by material to minimize descriptor set switches
     std::sort(g.draw_list.begin(), g.draw_list.end(),
               [](const DrawCmd& a, const DrawCmd& b) { return a.material.id < b.material.id; });
@@ -409,6 +466,12 @@ void draw_frame() {
     }
 
     g.draw_list.clear();
+
+    // ── Sky (fullscreen triangle behind everything) ─────────────────
+    vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, g.sky_pipeline);
+    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            g.sky_pipe_layout, 1, 1, &g.scene_descriptor_sets[frame_index], 0, nullptr);
+    vkCmdDraw(command_buffer, 3, 1, 0, 0);
 
     vkCmdEndRendering(command_buffer);
 

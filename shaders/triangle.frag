@@ -12,6 +12,7 @@ layout(set = 1, binding = 0) uniform SceneData {
     vec4 sun_color;
     vec4 ambient_color;
     mat4 light_vp;
+    mat4 inverse_vp;
 } scene;
 
 layout(set = 2, binding = 0) uniform sampler2DShadow shadow_map;
