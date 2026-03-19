@@ -61,9 +61,17 @@ struct Material {
     TextureHandle diffuse_texture;
 };
 
+// ── Scene Lighting (UBO) ────────────────────────────────────────────
+struct SceneData {
+    glm::vec4 sun_direction;   // xyz = normalized direction TO sun, w unused
+    glm::vec4 sun_color;       // rgb, a unused
+    glm::vec4 ambient_color;   // rgb, a unused
+};
+
 // ── Push Constants ──────────────────────────────────────────────────
 struct PushConstants {
     glm::mat4 mvp;
+    glm::mat4 model;
 };
 
 // ── Draw Commands ───────────────────────────────────────────────────
@@ -100,8 +108,15 @@ struct Engine {
     VkPipeline           pipeline     = VK_NULL_HANDLE;
 
     // Descriptors
-    VkDescriptorSetLayout descriptor_layout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout material_layout   = VK_NULL_HANDLE;  // set 0: texture sampler
+    VkDescriptorSetLayout scene_layout      = VK_NULL_HANDLE;  // set 1: scene UBO
     VkDescriptorPool      descriptor_pool   = VK_NULL_HANDLE;
+
+    // Per-frame scene UBO
+    std::vector<VkBuffer>         scene_ubos;
+    std::vector<VmaAllocation>    scene_ubo_allocs;
+    std::vector<void*>            scene_ubo_mapped;
+    std::vector<VkDescriptorSet>  scene_descriptor_sets;
 
     // Meshes
     std::vector<Mesh>     meshes;
