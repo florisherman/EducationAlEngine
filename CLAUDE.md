@@ -11,16 +11,17 @@ cmake --build . --clean-first  # clean rebuild
 ## Project Structure
 ```
 src/
-  engine.h/cpp      — Engine struct, Vulkan init/cleanup, helpers, App interface
+  engine.h/cpp      — Engine struct, Vulkan init/cleanup, helpers, App interface, texture/material API
   ecs.h             — EntityManager, ComponentArray<T> (sparse-set)
   components.h      — Transform, MeshRenderer, RigidBody, BoxCollider
   world.h           — World struct (all component arrays), system declarations
   systems.cpp       — render_system, physics_system, collision_system
   geometry.h/cpp    — Vertex/index data, mesh creation
-  gltf_loader.h/cpp — Load .glb files into entities (cgltf)
+  gltf_loader.h/cpp — Load .glb files into entities (cgltf), procedural textures
   vma_impl.cpp      — VMA implementation (single TU)
+  stb_impl.cpp      — stb_image implementation (single TU)
   input.cpp         — Window init, key_held() input query
-  renderer.cpp      — Pipeline, draw_frame()
+  renderer.cpp      — Pipeline, descriptor sets, draw_frame()
   main.cpp          — PlatformerApp (game logic, entities)
 third_party/        — VMA, stb_image, cgltf (single-header libs)
 shaders/            — GLSL sources (compiled to build/shaders/*.spv)

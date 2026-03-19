@@ -23,7 +23,7 @@ void render_system(World& world, float alpha) {
         glm::vec3 position = glm::mix(transform.prev_position, transform.position, alpha);
         glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
         model = glm::scale(model, transform.scale);
-        submit_draw(mesh_renderer.mesh, model);
+        submit_draw(mesh_renderer.mesh, mesh_renderer.material, model);
     }
 }
 
@@ -103,8 +103,13 @@ void collision_system(World& world) {
             float penetration_x = std::min(overlap_right, overlap_left);
             float penetration_y = std::min(overlap_top, overlap_bottom);
 
-            // Resolve on axis of least penetration
-            if (penetration_y < penetration_x) {
+            // Step-up: if vertical overlap is small, always resolve upward
+            // instead of treating the seam as a wall. Prevents edge snagging.
+            constexpr float STEP_UP_THRESHOLD = 0.15f;
+            bool step_up = (overlap_bottom <= STEP_UP_THRESHOLD && overlap_bottom < overlap_top);
+
+            // Resolve on axis of least penetration (or force Y for step-up)
+            if (penetration_y < penetration_x || step_up) {
                 if (overlap_top < overlap_bottom) {
                     // Hitting ceiling
                     transform.position.y -= overlap_top;

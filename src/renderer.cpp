@@ -1,4 +1,5 @@
 #include "engine.h"
+#include <algorithm>
 
 // ── Shader Module ───────────────────────────────────────────────────
 static VkShaderModule create_shader(const char* path) {
@@ -32,7 +33,7 @@ void create_pipeline() {
     binding.stride    = sizeof(Vertex);
     binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
 
-    VkVertexInputAttributeDescription attributes[2]{};
+    VkVertexInputAttributeDescription attributes[4]{};
     attributes[0].location = 0;
     attributes[0].binding  = 0;
     attributes[0].format   = VK_FORMAT_R32G32B32_SFLOAT;
@@ -40,13 +41,21 @@ void create_pipeline() {
     attributes[1].location = 1;
     attributes[1].binding  = 0;
     attributes[1].format   = VK_FORMAT_R32G32B32_SFLOAT;
-    attributes[1].offset   = offsetof(Vertex, color);
+    attributes[1].offset   = offsetof(Vertex, normal);
+    attributes[2].location = 2;
+    attributes[2].binding  = 0;
+    attributes[2].format   = VK_FORMAT_R32G32_SFLOAT;
+    attributes[2].offset   = offsetof(Vertex, uv);
+    attributes[3].location = 3;
+    attributes[3].binding  = 0;
+    attributes[3].format   = VK_FORMAT_R32G32B32_SFLOAT;
+    attributes[3].offset   = offsetof(Vertex, color);
 
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vertex_input.vertexBindingDescriptionCount   = 1;
     vertex_input.pVertexBindingDescriptions      = &binding;
-    vertex_input.vertexAttributeDescriptionCount = 2;
+    vertex_input.vertexAttributeDescriptionCount = 4;
     vertex_input.pVertexAttributeDescriptions    = attributes;
 
     VkPipelineInputAssemblyStateCreateInfo input_assembly{};
@@ -96,6 +105,8 @@ void create_pipeline() {
 
     VkPipelineLayoutCreateInfo layout_info{};
     layout_info.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layout_info.setLayoutCount         = 1;
+    layout_info.pSetLayouts            = &g.descriptor_layout;
     layout_info.pushConstantRangeCount = 1;
     layout_info.pPushConstantRanges    = &push_range;
     VK_CHECK(vkCreatePipelineLayout(g.device, &layout_info, nullptr, &g.pipe_layout));
@@ -237,9 +248,22 @@ void draw_frame() {
 
     glm::mat4 view_projection = projection * view;
 
-    // Draw all submitted commands
-    for (const auto& draw_command : g.draw_list)
+    // Sort draw list by material to minimize descriptor set switches
+    std::sort(g.draw_list.begin(), g.draw_list.end(),
+              [](const DrawCmd& a, const DrawCmd& b) { return a.material.id < b.material.id; });
+
+    // Draw all submitted commands, binding descriptor set per material change
+    uint32_t bound_material = UINT32_MAX;
+    for (const auto& draw_command : g.draw_list) {
+        if (draw_command.material.id != bound_material) {
+            bound_material = draw_command.material.id;
+            const Material& material = g.materials[bound_material];
+            const Texture& texture = g.textures[material.diffuse_texture.id];
+            vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    g.pipe_layout, 0, 1, &texture.descriptor_set, 0, nullptr);
+        }
         draw_mesh(command_buffer, view_projection * draw_command.transform, draw_command.mesh);
+    }
 
     g.draw_list.clear();
 

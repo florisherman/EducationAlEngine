@@ -18,6 +18,7 @@ add_executable(engine
     src/systems.cpp
     src/vma_impl.cpp
     src/gltf_loader.cpp
+    src/stb_impl.cpp
 )
 
 target_link_libraries(engine PRIVATE
@@ -27,7 +28,7 @@ target_link_libraries(engine PRIVATE
 )
 
 target_compile_options(engine PRIVATE -Wall -Wextra -Wpedantic)
-set_source_files_properties(src/vma_impl.cpp PROPERTIES COMPILE_FLAGS -w)
+set_source_files_properties(src/vma_impl.cpp src/stb_impl.cpp PROPERTIES COMPILE_FLAGS -w)
 
 # ── Shader compilation ──────────────────────────────────────────────
 find_program(GLSLC glslc REQUIRED)
