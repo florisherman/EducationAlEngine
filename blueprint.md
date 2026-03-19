@@ -48,7 +48,8 @@ A **2.5D platformer**: 3D rendered, gameplay on the XY plane. Side-scrolling cam
 
 ## 2.5D Conventions
 - **Gameplay plane:** XY. Player moves left/right (X), jumps (Y). Z is locked to 0 for gameplay entities.
-- **Camera:** Fixed side-view. `pos = (player.x, player.y + offset_y, cam_distance)`, `target = (player.x, player.y + offset_y, 0)`.
+- **Camera:** 3/4 elevated orbit view. Smoothed follow with configurable height/dist/angle/look_y. Debug mode (~) for live tuning + sun orbit controls.
+- **Sun:** Spherical coordinates (azimuth + elevation). Controllable via debug keys 1-4.
 - **Collision:** AABB in XY only. Z ignored for gameplay.
 - **Level depth:** Background meshes at Z < 0, foreground at Z > 0 for visual parallax.
 
@@ -64,6 +65,7 @@ Input → Game Logic → Physics/Collision → Late Update (Camera) → Render
 
 ## Renderer Rules
 - **Sort draw list by MaterialHandle** before drawing. Bind pipeline + descriptor set once per material, issue all draw calls for that material. Prevents descriptor set thrashing.
+- **No backface culling** (`VK_CULL_MODE_NONE`) — required for flat meshes (flags, signs) and asset pack models.
 - **Deletion queue:** When game code frees a resource handle, push Vulkan objects into a per-frame queue. Only call vkDestroy once the corresponding swapchain fence has signaled.
 
 ## Blender → Engine Pipeline
@@ -72,6 +74,7 @@ Blender (.blend) → export glTF 2.0 (.glb) → cgltf.h loads meshes/transforms/
 ```
 - **Scene loading:** `load_glb(path, world)` — loads full glTF scene, creates entities from nodes
 - **Tile loading:** `load_glb_tile(path, world, position, is_static)` — loads single GLB as a reusable tile at a position. Mesh, material, and half-extents cached globally for reuse across instances.
+- **Asset loading:** `load_glb_asset(path)` — returns `TileAsset{mesh, material}` without creating an entity. Used for player model and reusable props.
 - **Texture priority:** glTF PBR base color texture first (embedded or external), then name-based procedural, then default grey
 - **Global texture cache:** External textures cached by resolved path — same colormap.png shared across all tiles
 - **Name-based object recognition:** `ground` (grass), `platform` (brick), `wall` (wall brick), `tree` (bark scenery)
