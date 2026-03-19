@@ -8,6 +8,7 @@ struct Transform {
     glm::vec3 position      = {0.0f, 0.0f, 0.0f};
     glm::vec3 prev_position = {0.0f, 0.0f, 0.0f};  // for render interpolation
     glm::vec3 scale         = {1.0f, 1.0f, 1.0f};
+    float     rotation_y    = 0.0f;                  // Y-axis rotation in radians
 };
 
 // ── Mesh Renderer ───────────────────────────────────────────────────

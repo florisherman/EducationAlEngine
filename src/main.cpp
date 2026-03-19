@@ -28,11 +28,12 @@ struct PlatformerApp : App {
         build_level();
 
         // Player (spawns above the ground)
+        TileAsset character = load_glb_asset("tiles/flag.glb");
         player = world.entities.create();
-        world.transforms.add(player, {{0.0f, 1.5f, 0.0f}, {0.0f, 1.5f, 0.0f}});
-        world.renderers.add(player, {game_meshes.cube, g.default_material});
+        world.transforms.add(player, {{0.0f, 1.5f, 0.0f}, {0.0f, 1.5f, 0.0f}, {1.0f, 1.0f, 1.0f}, glm::radians(180.0f)});
+        world.renderers.add(player, {character.mesh, character.material});
         world.rigidbodies.add(player, {{0.0f, 0.0f, 0.0f}, true});
-        world.colliders.add(player, {{BOX_HALF, BOX_HALF, BOX_HALF}, false, false});
+        world.colliders.add(player, {{0.4f, 0.45f, 0.3f}, false, false});
 
         // Load sounds
         jump_sound = generate_jump_sound();
@@ -281,12 +282,19 @@ struct PlatformerApp : App {
         save_prev_transforms(world);
 
         // Input
-        auto& player_body     = world.rigidbodies.get(player);
-        auto& player_collider = world.colliders.get(player);
+        auto& player_body      = world.rigidbodies.get(player);
+        auto& player_collider  = world.colliders.get(player);
+        auto& player_transform = world.transforms.get(player);
 
         player_body.velocity.x = 0.0f;
-        if (key_held(GLFW_KEY_A)) player_body.velocity.x = -MOVE_SPEED;
-        if (key_held(GLFW_KEY_D)) player_body.velocity.x =  MOVE_SPEED;
+        if (key_held(GLFW_KEY_A)) {
+            player_body.velocity.x = -MOVE_SPEED;
+            player_transform.rotation_y = glm::radians(0.0f);
+        }
+        if (key_held(GLFW_KEY_D)) {
+            player_body.velocity.x =  MOVE_SPEED;
+            player_transform.rotation_y = glm::radians(180.0f);
+        }
 
         if (key_held(GLFW_KEY_SPACE) && player_collider.grounded) {
             player_body.velocity.y = JUMP_FORCE;
@@ -304,8 +312,6 @@ struct PlatformerApp : App {
         was_grounded = player_collider.grounded;
 
         // Coin Pickup
-        const auto& player_transform = world.transforms.get(player);
-
         for (auto it = coins.begin(); it != coins.end(); ) {
             Entity coin = *it;
             const auto& coin_transform = world.transforms.get(coin);

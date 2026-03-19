@@ -477,3 +477,49 @@ void load_glb_tile(const char* path, World& world, glm::vec3 position, bool is_s
 
     cgltf_free(data);
 }
+
+TileAsset load_glb_asset(const char* path) {
+    std::string path_str(path);
+
+    // If not cached yet, parse and cache the mesh+material
+    if (tile_mesh_cache.find(path_str) == tile_mesh_cache.end()) {
+        cgltf_options options{};
+        cgltf_data* data = nullptr;
+        cgltf_result result = cgltf_parse_file(&options, path, &data);
+        if (result != cgltf_result_success) die("Failed to parse glTF asset");
+        result = cgltf_load_buffers(&options, data, path);
+        if (result != cgltf_result_success) { cgltf_free(data); die("Failed to load glTF asset buffers"); }
+
+        // Try meshes array directly (some GLBs have meshes not referenced by nodes)
+        bool found = false;
+        for (cgltf_size i = 0; i < data->meshes_count && !found; ++i) {
+            const cgltf_mesh& mesh = data->meshes[i];
+            if (mesh.primitives_count == 0) continue;
+            const cgltf_primitive& primitive = mesh.primitives[0];
+
+            MaterialHandle material = {UINT32_MAX};
+            if (primitive.material) {
+                const cgltf_material* mat = primitive.material;
+                if (mat->has_pbr_metallic_roughness &&
+                    mat->pbr_metallic_roughness.base_color_texture.texture &&
+                    mat->pbr_metallic_roughness.base_color_texture.texture->image) {
+                    TextureHandle tex = load_gltf_image(
+                        mat->pbr_metallic_roughness.base_color_texture.texture->image, path);
+                    if (tex.id != UINT32_MAX)
+                        material = create_material(tex);
+                }
+            }
+            if (material.id == UINT32_MAX) material = g.default_material;
+
+            bool has_texture = (material.id != g.default_material.id);
+            glm::vec3 color = has_texture ? glm::vec3(1.0f) : glm::vec3(0.5f);
+
+            tile_mesh_cache[path_str] = load_mesh_from_primitive(primitive, color);
+            tile_material_cache[path_str] = material;
+            found = true;
+        }
+        cgltf_free(data);
+    }
+
+    return {tile_mesh_cache[path_str], tile_material_cache[path_str]};
+}

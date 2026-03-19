@@ -108,7 +108,7 @@ void create_pipeline() {
     VkPipelineRasterizationStateCreateInfo rasterization{};
     rasterization.sType       = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     rasterization.polygonMode = VK_POLYGON_MODE_FILL;
-    rasterization.cullMode    = VK_CULL_MODE_BACK_BIT;
+    rasterization.cullMode    = VK_CULL_MODE_NONE;
     rasterization.frontFace   = VK_FRONT_FACE_CLOCKWISE;
     rasterization.lineWidth   = 1.0f;
 
@@ -329,7 +329,11 @@ void draw_frame() {
     VK_CHECK(vkBeginCommandBuffer(command_buffer, &begin_info));
 
     // ── Compute light-space matrix ──────────────────────────────────
-    glm::vec3 sun_direction = glm::normalize(glm::vec3(0.4f, 0.8f, 0.3f));
+    glm::vec3 sun_direction = glm::vec3(
+        std::cos(g.sun_elevation) * std::sin(g.sun_azimuth),
+        std::sin(g.sun_elevation),
+        std::cos(g.sun_elevation) * std::cos(g.sun_azimuth)
+    );
     glm::vec3 light_pos = g.camera_target + sun_direction * 20.0f;
     glm::mat4 light_view = glm::lookAt(light_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
     glm::mat4 light_proj = glm::ortho(-20.0f, 20.0f, -15.0f, 15.0f, 0.1f, 50.0f);
@@ -339,7 +343,7 @@ void draw_frame() {
     // Compute view/projection early (needed for scene UBO + drawing)
     float aspect_ratio = (float)g.sc_extent.width / (float)g.sc_extent.height;
     glm::mat4 view = glm::lookAt(g.camera_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
-    glm::mat4 projection = glm::perspective(glm::radians(60.0f), aspect_ratio, 0.1f, 100.0f);
+    glm::mat4 projection = glm::perspective(glm::radians(45.0f), aspect_ratio, 0.1f, 1000.0f);
     projection[1][1] *= -1.0f;  // Vulkan Y-flip
     glm::mat4 view_projection = projection * view;
 

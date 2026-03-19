@@ -155,6 +155,10 @@ struct Engine {
     glm::vec3 camera_target = {0.0f, 0.0f, 0.0f};
     glm::vec3 camera_pos    = {0.0f, 2.0f, 10.0f};
     float     camera_z_dist = 10.0f;
+
+    // Sun (spherical: azimuth = horizontal orbit, elevation = height)
+    float sun_azimuth   = glm::radians(27.0f);  // matches camera angle — sun behind camera
+    float sun_elevation = glm::radians(45.0f);  // 45° overhead
 };
 
 extern Engine g;

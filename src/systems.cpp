@@ -31,6 +31,8 @@ void render_system(World& world, float alpha) {
         }
 
         glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
+        if (transform.rotation_y != 0.0f)
+            model = glm::rotate(model, transform.rotation_y, glm::vec3(0.0f, 1.0f, 0.0f));
         model = glm::scale(model, transform.scale);
         submit_draw(mesh_renderer.mesh, mesh_renderer.material, model);
     }
@@ -142,28 +144,64 @@ void collision_system(World& world) {
 }
 
 // ── Camera System ───────────────────────────────────────────────────
+static float cam_height   = 8.15f;
+static float cam_dist     = 8.85f;
+static float cam_look_y   = -0.2f;
+static float cam_angle    = glm::radians(27.22f);
+static bool cam_debug     = false;
+static bool tilde_was_pressed = false;
+
 void camera_system(const glm::vec3& target, float dt) {
-    // ── 1. SMOOTHING (The "Feel") ───────────────────────────────────
-    // Increase for snappy camera, decrease for "lazy" cinematic follow
-    const float SMOOTH = 5.0f;
+    // Toggle debug camera with ~ (grave accent)
+    bool tilde_pressed = key_held(GLFW_KEY_GRAVE_ACCENT);
+    if (tilde_pressed && !tilde_was_pressed) {
+        cam_debug = !cam_debug;
+        std::cout << (cam_debug ? "Debug ON — arrows: cam | numpad: dist/look | 1/2: sun orbit | 3/4: sun height"
+                                : "Debug OFF") << "\n";
+    }
+    tilde_was_pressed = tilde_pressed;
+
+    if (cam_debug) {
+        float step = 0.05f;
+        // Camera: arrow keys + numpad
+        if (key_held(GLFW_KEY_UP))          cam_height += step;
+        if (key_held(GLFW_KEY_DOWN))        cam_height -= step;
+        if (key_held(GLFW_KEY_RIGHT))       cam_angle  += step * 0.5f;
+        if (key_held(GLFW_KEY_LEFT))        cam_angle  -= step * 0.5f;
+        if (key_held(GLFW_KEY_KP_ADD))      cam_dist   += step;
+        if (key_held(GLFW_KEY_KP_SUBTRACT)) cam_dist   -= step;
+        if (key_held(GLFW_KEY_KP_MULTIPLY)) cam_look_y += step;
+        if (key_held(GLFW_KEY_KP_DIVIDE))   cam_look_y -= step;
+
+        // Sun orbit: 1/2 = azimuth, 3/4 = elevation
+        float sun_step = 0.02f;
+        if (key_held(GLFW_KEY_1)) g.sun_azimuth   += sun_step;
+        if (key_held(GLFW_KEY_2)) g.sun_azimuth   -= sun_step;
+        if (key_held(GLFW_KEY_3)) g.sun_elevation  += sun_step;
+        if (key_held(GLFW_KEY_4)) g.sun_elevation  -= sun_step;
+        g.sun_elevation = std::clamp(g.sun_elevation, 0.05f, glm::half_pi<float>());
+
+        std::cout << "CAM: h=" << cam_height
+                  << " d=" << cam_dist
+                  << " a=" << glm::degrees(cam_angle) << "deg"
+                  << " ly=" << cam_look_y
+                  << " | SUN: az=" << glm::degrees(g.sun_azimuth) << "deg"
+                  << " el=" << glm::degrees(g.sun_elevation) << "deg"
+                  << "\r" << std::flush;
+    }
+
+    // ── 1. SMOOTHING ────────────────────────────────────────────────
+    const float SMOOTH = 3.5f;
     float interpolation = 1.0f - std::exp(-SMOOTH * dt);
-    
-    // Smoothly nudge the internal target toward the actual box
-    g.camera_target = glm::mix(g.camera_target, target, interpolation);
 
-    // ── 2. CONFIG (The "Angle & Distance") ──────────────────────────
-    // TWEAK THESE TO CHANGE THE VIEW:
-    float zoom        = 0.5f;   // Larger = further away
-    float base_height = 3.0f;   // Y-axis: High = Top-down
-    float base_dist   = 5.0f;  // Z-axis: Negative = Flipped view
+    glm::vec3 look_target = target + glm::vec3(0.0f, cam_look_y, 0.0f);
+    g.camera_target = glm::mix(g.camera_target, look_target, interpolation);
 
-    // ── 3. CALCULATION ──────────────────────────────────────────────
-    float h_off = base_height * zoom;
-    float d_off = base_dist   * zoom;
-
-    // ── 4. OUTPUT ───────────────────────────────────────────────────
-    // Update the global camera position used by the renderer
-    g.camera_pos.x = g.camera_target.x;
-    g.camera_pos.y = g.camera_target.y + h_off;
-    g.camera_pos.z = g.camera_target.z + d_off;
+    // ── 2. OUTPUT ───────────────────────────────────────────────────
+    glm::vec3 desired_pos = glm::vec3(
+        g.camera_target.x + std::sin(cam_angle) * cam_dist,
+        g.camera_target.y + cam_height,
+        g.camera_target.z + std::cos(cam_angle) * cam_dist
+    );
+    g.camera_pos = glm::mix(g.camera_pos, desired_pos, interpolation);
 }
