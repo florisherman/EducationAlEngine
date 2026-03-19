@@ -222,6 +222,9 @@ static MeshHandle load_mesh_from_primitive(const cgltf_primitive& primitive, glm
 }
 
 // ── glTF Image Loading ──────────────────────────────────────────────
+// Global texture file cache — avoids reloading the same image from different GLBs
+static std::unordered_map<std::string, TextureHandle> global_texture_cache;
+
 static TextureHandle load_gltf_image(const cgltf_image* image, const char* glb_path) {
     int width, height, channels;
     unsigned char* pixels = nullptr;
@@ -241,8 +244,19 @@ static TextureHandle load_gltf_image(const cgltf_image* image, const char* glb_p
         if (last_slash != std::string::npos) base_dir = base_dir.substr(0, last_slash + 1);
         else base_dir = "";
         std::string full_path = base_dir + image->uri;
+
+        // Check global cache by resolved path
+        auto cached = global_texture_cache.find(full_path);
+        if (cached != global_texture_cache.end()) return cached->second;
+
         pixels = stbi_load(full_path.c_str(), &width, &height, &channels, 4);
-        if (pixels) std::cout << "  Loaded external texture: \"" << full_path << "\" (" << width << "x" << height << ")\n";
+        if (pixels) {
+            std::cout << "  Loaded external texture: \"" << full_path << "\" (" << width << "x" << height << ")\n";
+            TextureHandle texture = upload_texture(pixels, (uint32_t)width, (uint32_t)height);
+            stbi_image_free(pixels);
+            global_texture_cache[full_path] = texture;
+            return texture;
+        }
     }
 
     if (!pixels) {
@@ -365,6 +379,100 @@ void load_glb(const char* path, World& world) {
                 }
             }
         }
+    }
+
+    cgltf_free(data);
+}
+
+// ── Tile-based GLB Loader ──────────────────────────────────────────
+// Global caches for tile assets — avoids reloading the same mesh/texture per tile
+static std::unordered_map<std::string, MeshHandle> tile_mesh_cache;
+static std::unordered_map<std::string, MaterialHandle> tile_material_cache;
+static std::unordered_map<std::string, glm::vec3> tile_half_extents_cache;
+
+void load_glb_tile(const char* path, World& world, glm::vec3 position, bool is_static) {
+    std::string path_str(path);
+
+    // Check if we already loaded this tile's mesh
+    auto mesh_it = tile_mesh_cache.find(path_str);
+    if (mesh_it != tile_mesh_cache.end()) {
+        // Reuse cached mesh and material
+        Entity entity = world.entities.create();
+        world.transforms.add(entity, {position, position, {1.0f, 1.0f, 1.0f}});
+        world.renderers.add(entity, {mesh_it->second, tile_material_cache[path_str]});
+        if (is_static) {
+            world.colliders.add(entity, {tile_half_extents_cache[path_str], true, false});
+        }
+        return;
+    }
+
+    // First time loading this tile — parse the GLB
+    cgltf_options options{};
+    cgltf_data* data = nullptr;
+    cgltf_result result = cgltf_parse_file(&options, path, &data);
+    if (result != cgltf_result_success) die("Failed to parse glTF tile");
+
+    result = cgltf_load_buffers(&options, data, path);
+    if (result != cgltf_result_success) { cgltf_free(data); die("Failed to load glTF tile buffers"); }
+
+    // Find the first mesh node
+    for (cgltf_size i = 0; i < data->nodes_count; ++i) {
+        const cgltf_node& node = data->nodes[i];
+        if (!node.mesh || node.mesh->primitives_count == 0) continue;
+
+        const cgltf_primitive& primitive = node.mesh->primitives[0];
+
+        // Resolve material from glTF texture
+        MaterialHandle material = {UINT32_MAX};
+        if (primitive.material) {
+            const cgltf_material* mat = primitive.material;
+            if (mat->has_pbr_metallic_roughness &&
+                mat->pbr_metallic_roughness.base_color_texture.texture &&
+                mat->pbr_metallic_roughness.base_color_texture.texture->image) {
+                TextureHandle tex = load_gltf_image(
+                    mat->pbr_metallic_roughness.base_color_texture.texture->image, path);
+                if (tex.id != UINT32_MAX)
+                    material = create_material(tex);
+            }
+        }
+        if (material.id == UINT32_MAX) material = g.default_material;
+
+        bool has_texture = (material.id != g.default_material.id);
+        glm::vec3 color = has_texture ? glm::vec3(1.0f) : glm::vec3(0.5f);
+
+        MeshHandle mesh = load_mesh_from_primitive(primitive, color);
+
+        // Compute half extents from mesh bounds
+        glm::vec3 half_extents(0.25f);
+        const cgltf_accessor* pos_accessor = nullptr;
+        for (cgltf_size a = 0; a < primitive.attributes_count; ++a) {
+            if (primitive.attributes[a].type == cgltf_attribute_type_position) {
+                pos_accessor = primitive.attributes[a].data;
+                break;
+            }
+        }
+        if (pos_accessor && pos_accessor->has_min && pos_accessor->has_max) {
+            half_extents = glm::vec3(
+                (float)(pos_accessor->max[0] - pos_accessor->min[0]) * 0.5f,
+                (float)(pos_accessor->max[1] - pos_accessor->min[1]) * 0.5f,
+                (float)(pos_accessor->max[2] - pos_accessor->min[2]) * 0.5f
+            );
+        }
+
+        // Cache for reuse
+        tile_mesh_cache[path_str] = mesh;
+        tile_material_cache[path_str] = material;
+        tile_half_extents_cache[path_str] = half_extents;
+
+        // Create the entity
+        Entity entity = world.entities.create();
+        world.transforms.add(entity, {position, position, {1.0f, 1.0f, 1.0f}});
+        world.renderers.add(entity, {mesh, material});
+        if (is_static) {
+            world.colliders.add(entity, {half_extents, true, false});
+        }
+
+        break;  // Only load first mesh node
     }
 
     cgltf_free(data);

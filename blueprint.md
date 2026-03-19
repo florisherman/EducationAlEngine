@@ -70,11 +70,12 @@ Input → Game Logic → Physics/Collision → Late Update (Camera) → Render
 ```
 Blender (.blend) → export glTF 2.0 (.glb) → cgltf.h loads meshes/transforms/materials → spawn entities
 ```
-- Mesh objects → `MeshRenderer` + `Transform` + optional `BoxCollider`
-- Empties named `spawn_*` → player/enemy spawn points
-- Empties named `trigger_*` → trigger volumes (win zone, death zone, pickup)
-- Materials → glTF PBR base color texture loaded first (embedded or external), falls back to name-based procedural textures
-- Name-based object recognition: `ground` (grass), `platform` (brick), `wall` (wall brick), `tree` (bark scenery)
+- **Scene loading:** `load_glb(path, world)` — loads full glTF scene, creates entities from nodes
+- **Tile loading:** `load_glb_tile(path, world, position, is_static)` — loads single GLB as a reusable tile at a position. Mesh, material, and half-extents cached globally for reuse across instances.
+- **Texture priority:** glTF PBR base color texture first (embedded or external), then name-based procedural, then default grey
+- **Global texture cache:** External textures cached by resolved path — same colormap.png shared across all tiles
+- **Name-based object recognition:** `ground` (grass), `platform` (brick), `wall` (wall brick), `tree` (bark scenery)
+- **Procedural levels:** Game code places tiles programmatically using `load_glb_tile()` — Mario-style level design from individual asset pieces
 - Adjacent static platforms → step-up threshold (0.15) resolves edge snagging
 
 ## Git Strategy
