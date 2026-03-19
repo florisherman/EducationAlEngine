@@ -18,6 +18,7 @@ struct PlatformerApp : App {
     Entity player = NULL_ENTITY;
     int    score  = 0;
     int    total_coins = 0;
+    int    lives  = 3;
 
     std::vector<Entity> coins;
 
@@ -25,7 +26,6 @@ struct PlatformerApp : App {
     static constexpr float JUMP_FORCE    = 12.0f;
     static constexpr float COIN_SIZE     = 0.2f;
     static constexpr float DEATH_Y       = -5.0f;
-    static constexpr float RESPAWN_DELAY = 1.5f;
 
     glm::vec3 spawn_position = {0.0f, 1.5f, 0.0f};
 
@@ -86,12 +86,18 @@ struct PlatformerApp : App {
         });
 
         events.subscribe(EventType::PlayerDied, [this](const Event&) {
-            std::cout << "Fell! Respawning...\n";
-            auto& body = world.rigidbodies.get(player);
-            auto& transform = world.transforms.get(player);
-            transform.position = spawn_position;
-            transform.prev_position = spawn_position;
-            body.velocity = {0.0f, 0.0f, 0.0f};
+            lives--;
+            if (lives <= 0) {
+                state = GameState::GameOver;
+                std::cout << "GAME OVER! Score: " << score << "/" << total_coins << " — press R to restart\n";
+            } else {
+                std::cout << "Fell! Lives: " << lives << " — Respawning...\n";
+                auto& body = world.rigidbodies.get(player);
+                auto& transform = world.transforms.get(player);
+                transform.position = spawn_position;
+                transform.prev_position = spawn_position;
+                body.velocity = {0.0f, 0.0f, 0.0f};
+            }
         });
 
         std::cout << "Collect all " << total_coins << " coins! Score: 0" << std::endl;
@@ -344,9 +350,27 @@ struct PlatformerApp : App {
         }
         pause_was_pressed = pause_pressed;
 
+        // ── Restart (R key in GameOver) ─────────────────────────────
+        if (state == GameState::GameOver && key_held(GLFW_KEY_R)) {
+            // Reset player
+            auto& transform = world.transforms.get(player);
+            auto& body = world.rigidbodies.get(player);
+            transform.position = spawn_position;
+            transform.prev_position = spawn_position;
+            body.velocity = {0.0f, 0.0f, 0.0f};
+            score = 0;
+            lives = 3;
+            state = GameState::Playing;
+            timer.reset();
+            std::cout << "Restarted! Collect coins. Lives: 3\n";
+        }
+
         // ── State-specific update ───────────────────────────────────
         if (state == GameState::Paused || state == GameState::Menu) {
-            // Still update camera so debug controls work
+            camera_system(world.transforms.get(player).position, dt);
+            return;
+        }
+        if (state == GameState::GameOver) {
             camera_system(world.transforms.get(player).position, dt);
             return;
         }
@@ -397,6 +421,13 @@ struct PlatformerApp : App {
 
         // Camera
         camera_system(player_transform.position, dt);
+
+        // HUD via window title (simple, no extra pipeline needed)
+        std::string title = "Coins: " + std::to_string(score) + "/" + std::to_string(total_coins)
+                          + "  Lives: " + std::to_string(lives)
+                          + "  Time: " + std::to_string((int)timer.elapsed) + "s";
+        if (state == GameState::Paused) title += "  [PAUSED]";
+        glfwSetWindowTitle(g.window, title.c_str());
     }
 
     void on_render(float alpha) override {

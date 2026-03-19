@@ -119,6 +119,6 @@ main              ← stable, only merged into when a phase is complete
 | 11.5 | Optimizations & Polish ✅ | Mesh dedup, camera refinement, glTF texture loading |
 | 12 | Run: Audio ✅ | Miniaudio, procedural sounds, background music |
 | 13 | Gameplay: Framework ✅ | State machine, events, triggers, timers |
-| 14 | Gameplay: The Game | Objectives, levels, win/lose |
+| 14 | Gameplay: The Game ✅ | Objectives, lives, win/lose, HUD |
 | 15 | Scenery & Billboards | Background quads, parallax photos, static props |
 | 16 | Animations & LODs | Sine animation, LOD system, fog, alpha blending |

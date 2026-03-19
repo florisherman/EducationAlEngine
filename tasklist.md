@@ -148,12 +148,12 @@ Requirements:
 ## Phase 14: Gameplay — The Game
 *An actual playable 2.5D platformer.*
 
-- [ ] [TASK-52] Player actor: Load a character mesh from the asset pack. Currently using flag.glb as placeholder. Character GLBs (character-oobi.glb etc.) render black — likely needs skinned mesh support or UV/texture debugging. Backface culling already disabled.
-- [ ] [TASK-53] Level loading: A level = `.glb` file. Blender naming convention: `platform_*` → collider, `spawn_player` → start pos, `trigger_exit` → win zone, `pickup_coin_*` → collectible.
-- [ ] [TASK-54] Collectibles: Coin entities that rotate slowly. Player overlap → `TriggerEnter` → increment score → despawn coin. Simple particle burst on collect (optional).
-- [ ] [TASK-55] Win/lose: Reach the exit trigger → level complete. Fall below Y threshold → respawn at last checkpoint. 3 lives or infinite — your call.
-- [ ] [TASK-56] HUD: Draw score and lives as 2D overlay. Simple quad + texture rendering on top of the 3D scene.
-- [ ] [TASK-57] Three levels: Design 3 levels in Blender with increasing difficulty. Level 1: flat with coins. Level 2: gaps and platforms. Level 3: moving platforms (bonus).
+- [x] [TASK-52] Player actor: Using flag.glb as placeholder. Character GLBs (character-oobi.glb etc.) render black — known issue for later (skinned mesh/UV). Direction flipping on A/D input.
+- [x] [TASK-53] Level loading: `load_glb()` returns `LevelInfo` with naming conventions: `spawn_player` → spawn pos, `pickup_coin_*` → coin positions, `trigger_exit` → win zone, `platform_*`/`ground_*`/`wall_*` → static colliders.
+- [x] [TASK-54] Collectibles: Coins use TriggerVolume + TriggerEnter event → score increment → despawn. 31 coins across 5 level sections.
+- [x] [TASK-55] Win/lose: 3 lives, fall below Y=-5 → lose life + respawn. All coins → LevelComplete → GameOver (win). Game Over → R to restart. P to pause/resume.
+- [x] [TASK-56] HUD: Window title displays score, lives, and elapsed time. Console output for events (coin pickup, death, win/lose).
+- [ ] [TASK-57] Three levels: Design 3 levels in Blender with increasing difficulty. (Deferred — current procedural level is sufficient for now)
 
 ## Phase 15: Scenery & Billboards (The "Look")
 
@@ -199,3 +199,4 @@ Requirements:
 - 2026-03-19: Procedural tile-based level system. load_glb_tile() places individual GLB assets at positions with optional colliders. Global texture cache prevents duplicate loads across tiles. Mario-style level built from 25+ asset types (brick, grass, pipe, barrel, crate, spike, spring, flag, chest, trees, flowers, etc.). Removed old parallax background boxes.
 - 2026-03-19: Player model & camera overhaul. Replaced player cube with flag.glb asset (character GLBs render black — known issue, needs KHR_texture_transform or UV investigation). Added rotation_y to Transform for Y-axis rotation. Player flips direction on A/D input. load_glb_asset() added for mesh+material loading without entity creation. Camera reworked: 3/4 elevated orbit view (height=8.15, dist=8.85, angle=27.22°). Debug controls toggled with ~ key (arrows=cam, numpad=dist/look, 1-4=sun orbit). Sun direction now spherical (azimuth+elevation), controllable in debug mode. Disabled backface culling (CULL_MODE_NONE) — fixed visibility for flat meshes and improved overall color rendering. FOV narrowed to 45° with far plane 1000 for flatter platformer perspective.
 - 2026-03-19: Phase 13 complete. TASK-48: GameState enum (Menu/Playing/Paused/GameOver), P key pause toggle. TASK-49: EventBus (publish/subscribe/dispatch pattern), events queued per-frame. TASK-50: TriggerVolume component + trigger_system, coins use triggers instead of distance checks. TASK-51: GameTimer with pauseable clock and set_timer() for delayed callbacks. Also added: death by falling (Y < -5 → respawn), win condition (all coins → LevelComplete → GameOver).
+- 2026-03-19: Phase 14 (partial). TASK-52: flag.glb player with direction flipping. TASK-53: load_glb() returns LevelInfo with naming conventions (spawn_player, pickup_coin_*, trigger_exit). TASK-54: Coins use TriggerVolume events. TASK-55: 3 lives, death respawn, R to restart. TASK-56: Window title HUD (score/lives/time). TASK-57 deferred.

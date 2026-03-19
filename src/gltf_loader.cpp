@@ -270,7 +270,8 @@ static TextureHandle load_gltf_image(const cgltf_image* image, const char* glb_p
 }
 
 // ── glTF Level Loader ───────────────────────────────────────────────
-void load_glb(const char* path, World& world) {
+LevelInfo load_glb(const char* path, World& world) {
+    LevelInfo level_info;
     cgltf_options options{};
     cgltf_data* data = nullptr;
     cgltf_result result = cgltf_parse_file(&options, path, &data);
@@ -304,6 +305,16 @@ void load_glb(const char* path, World& world) {
         );
 
         const char* name = node.name ? node.name : "";
+
+        // ── Naming conventions (no mesh needed) ─────────────────────
+        if (std::strstr(name, "spawn_player")) {
+            level_info.spawn_position = position;
+            continue;
+        }
+        if (std::strstr(name, "pickup_coin")) {
+            level_info.coin_positions.push_back(position);
+            continue;
+        }
 
         // Load each primitive — reuse cached mesh if already uploaded
         for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
@@ -356,6 +367,12 @@ void load_glb(const char* path, World& world) {
             world.transforms.add(entity, {position, position, scale});
             world.renderers.add(entity, {mesh_handle, prim_material});
 
+            // Trigger exit zone
+            if (std::strstr(name, "trigger_exit")) {
+                level_info.exit_trigger = entity;
+                world.triggers.add(entity, {{0.5f, 1.0f, 0.5f}, false});
+            }
+
             // Static collider for platforms/ground/walls
             bool is_static = (std::strstr(name, "platform") ||
                               std::strstr(name, "ground") ||
@@ -382,6 +399,7 @@ void load_glb(const char* path, World& world) {
     }
 
     cgltf_free(data);
+    return level_info;
 }
 
 // ── Tile-based GLB Loader ──────────────────────────────────────────
