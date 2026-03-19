@@ -3,23 +3,38 @@
 #include "geometry.h"
 #include "world.h"
 #include "gltf_loader.h"
+#include "events.h"
+#include "game_timer.h"
+
+// ── Game States ─────────────────────────────────────────────────────
+enum class GameState { Menu, Playing, Paused, GameOver };
 
 struct PlatformerApp : App {
-    World  world;
+    World     world;
+    EventBus  events;
+    GameTimer timer;
+    GameState state = GameState::Playing;
+
     Entity player = NULL_ENTITY;
     int    score  = 0;
+    int    total_coins = 0;
 
     std::vector<Entity> coins;
 
-    static constexpr float MOVE_SPEED  = 4.0f;
-    static constexpr float JUMP_FORCE  = 12.0f;
-    static constexpr float COIN_SIZE   = 0.2f;
+    static constexpr float MOVE_SPEED    = 4.0f;
+    static constexpr float JUMP_FORCE    = 12.0f;
+    static constexpr float COIN_SIZE     = 0.2f;
+    static constexpr float DEATH_Y       = -5.0f;
+    static constexpr float RESPAWN_DELAY = 1.5f;
+
+    glm::vec3 spawn_position = {0.0f, 1.5f, 0.0f};
 
     SoundHandle jump_sound;
     SoundHandle land_sound;
     SoundHandle coin_sound;
     SoundHandle music;
     bool was_grounded = false;
+    bool pause_was_pressed = false;
 
     void on_init() override {
         create_game_meshes();
@@ -43,7 +58,43 @@ struct PlatformerApp : App {
         play_sound_looping(music);
 
 
-        std::cout << "Collect all " << coins.size() << " coins! Score: 0" << std::endl;
+        total_coins = (int)coins.size();
+
+        // ── Event subscriptions ──────────────────────────────────────
+        events.subscribe(EventType::TriggerEnter, [this](const Event& event) {
+            // Check if it's a coin pickup
+            for (auto it = coins.begin(); it != coins.end(); ++it) {
+                if (*it == event.entity_b) {
+                    score++;
+                    play_sound(coin_sound);
+                    std::cout << "Coin! Score: " << score << "/" << total_coins << "\n";
+                    world.destroy(event.entity_b);
+                    coins.erase(it);
+
+                    if (coins.empty()) {
+                        std::cout << "All coins collected! Level complete!\n";
+                        events.publish({EventType::LevelComplete, player, NULL_ENTITY});
+                    }
+                    return;
+                }
+            }
+        });
+
+        events.subscribe(EventType::LevelComplete, [this](const Event&) {
+            state = GameState::GameOver;
+            std::cout << "YOU WIN! Final score: " << score << "/" << total_coins << "\n";
+        });
+
+        events.subscribe(EventType::PlayerDied, [this](const Event&) {
+            std::cout << "Fell! Respawning...\n";
+            auto& body = world.rigidbodies.get(player);
+            auto& transform = world.transforms.get(player);
+            transform.position = spawn_position;
+            transform.prev_position = spawn_position;
+            body.velocity = {0.0f, 0.0f, 0.0f};
+        });
+
+        std::cout << "Collect all " << total_coins << " coins! Score: 0" << std::endl;
     }
 
     void build_level() {
@@ -275,61 +326,74 @@ struct PlatformerApp : App {
         glm::vec3 coin_scale(COIN_SIZE * 2.0f);
         world.transforms.add(coin, {position, position, coin_scale});
         world.renderers.add(coin, {game_meshes.coin, g.default_material});
+        world.triggers.add(coin, {{COIN_SIZE, COIN_SIZE, COIN_SIZE}, false});
         coins.push_back(coin);
     }
 
     void on_update(float dt) override {
-        save_prev_transforms(world);
+        // ── Pause toggle (P key) ────────────────────────────────────
+        bool pause_pressed = key_held(GLFW_KEY_P);
+        if (pause_pressed && !pause_was_pressed && state == GameState::Playing) {
+            state = GameState::Paused;
+            timer.pause();
+            std::cout << "PAUSED — press P to resume\n";
+        } else if (pause_pressed && !pause_was_pressed && state == GameState::Paused) {
+            state = GameState::Playing;
+            timer.resume();
+            std::cout << "Resumed\n";
+        }
+        pause_was_pressed = pause_pressed;
 
-        // Input
+        // ── State-specific update ───────────────────────────────────
+        if (state == GameState::Paused || state == GameState::Menu) {
+            // Still update camera so debug controls work
+            camera_system(world.transforms.get(player).position, dt);
+            return;
+        }
+
+        save_prev_transforms(world);
+        timer.update(dt);
+
+        // Input (only when Playing)
         auto& player_body      = world.rigidbodies.get(player);
         auto& player_collider  = world.colliders.get(player);
         auto& player_transform = world.transforms.get(player);
 
-        player_body.velocity.x = 0.0f;
-        if (key_held(GLFW_KEY_A)) {
-            player_body.velocity.x = -MOVE_SPEED;
-            player_transform.rotation_y = glm::radians(0.0f);
-        }
-        if (key_held(GLFW_KEY_D)) {
-            player_body.velocity.x =  MOVE_SPEED;
-            player_transform.rotation_y = glm::radians(180.0f);
-        }
+        if (state == GameState::Playing) {
+            player_body.velocity.x = 0.0f;
+            if (key_held(GLFW_KEY_A)) {
+                player_body.velocity.x = -MOVE_SPEED;
+                player_transform.rotation_y = glm::radians(0.0f);
+            }
+            if (key_held(GLFW_KEY_D)) {
+                player_body.velocity.x =  MOVE_SPEED;
+                player_transform.rotation_y = glm::radians(180.0f);
+            }
 
-        if (key_held(GLFW_KEY_SPACE) && player_collider.grounded) {
-            player_body.velocity.y = JUMP_FORCE;
-            player_collider.grounded = false;
-            play_sound(jump_sound);
+            if (key_held(GLFW_KEY_SPACE) && player_collider.grounded) {
+                player_body.velocity.y = JUMP_FORCE;
+                player_collider.grounded = false;
+                play_sound(jump_sound);
+            }
         }
 
         // Systems
         physics_system(world, dt);
         collision_system(world);
+        trigger_system(world, player, events);
 
         // Land detection (airborne → grounded transition)
         if (player_collider.grounded && !was_grounded)
             play_sound(land_sound);
         was_grounded = player_collider.grounded;
 
-        // Coin Pickup
-        for (auto it = coins.begin(); it != coins.end(); ) {
-            Entity coin = *it;
-            const auto& coin_transform = world.transforms.get(coin);
-
-            float distance = glm::length(player_transform.position - coin_transform.position);
-            if (distance < BOX_HALF + COIN_SIZE) {
-                score++;
-                play_sound(coin_sound);
-                std::cout << "Coin! Score: " << score << "/" << (score + (int)(coins.size() - 1)) << "\n";
-                world.destroy(coin);
-                it = coins.erase(it);
-
-                if (coins.empty())
-                    std::cout << "All coins collected!\n";
-            } else {
-                ++it;
-            }
+        // Death by falling
+        if (player_transform.position.y < DEATH_Y && state == GameState::Playing) {
+            events.publish({EventType::PlayerDied, player, NULL_ENTITY});
         }
+
+        // Dispatch all events from this frame
+        events.dispatch();
 
         // Camera
         camera_system(player_transform.position, dt);

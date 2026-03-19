@@ -34,3 +34,10 @@ struct BoxCollider {
     bool      is_static    = false;   // static colliders don't move
     bool      grounded     = false;   // touching ground/platform below
 };
+
+// ── Trigger Volume ──────────────────────────────────────────────────
+// Non-solid overlap zone. Fires TriggerEnter/TriggerExit events.
+struct TriggerVolume {
+    glm::vec3 half_extents = {0.5f, 0.5f, 0.5f};
+    bool      occupied     = false;   // was overlapping last frame
+};

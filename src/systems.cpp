@@ -1,4 +1,5 @@
 #include "world.h"
+#include "events.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 
@@ -204,4 +205,34 @@ void camera_system(const glm::vec3& target, float dt) {
         g.camera_target.z + std::cos(cam_angle) * cam_dist
     );
     g.camera_pos = glm::mix(g.camera_pos, desired_pos, interpolation);
+}
+
+// ── Trigger System ─────────────────────────────────────────────────
+void trigger_system(World& world, Entity player, EventBus& events) {
+    if (!world.transforms.has(player)) return;
+    const auto& player_pos = world.transforms.get(player).position;
+    // Use player collider half-extents if available, otherwise default
+    glm::vec3 player_half = {0.4f, 0.45f, 0.3f};
+    if (world.colliders.has(player))
+        player_half = world.colliders.get(player).half_extents;
+
+    AABB player_box = make_aabb(player_pos, player_half);
+
+    for (uint32_t i = 0; i < world.triggers.size(); ++i) {
+        Entity trigger_entity = world.triggers.entities()[i];
+        auto& trigger = world.triggers.data()[i];
+        if (!world.transforms.has(trigger_entity)) continue;
+
+        const auto& trigger_pos = world.transforms.get(trigger_entity).position;
+        AABB trigger_box = make_aabb(trigger_pos, trigger.half_extents);
+
+        bool overlapping = aabb_overlap(player_box, trigger_box);
+
+        if (overlapping && !trigger.occupied) {
+            events.publish({EventType::TriggerEnter, player, trigger_entity});
+        } else if (!overlapping && trigger.occupied) {
+            events.publish({EventType::TriggerExit, player, trigger_entity});
+        }
+        trigger.occupied = overlapping;
+    }
 }

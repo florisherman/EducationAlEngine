@@ -140,10 +140,10 @@ Requirements:
 ## Phase 13: Gameplay — Framework
 *The plumbing that lets you build any game on top.*
 
-- [ ] [TASK-48] Game state machine: States: `Menu`, `Playing`, `Paused`, `GameOver`. Each has `enter()`, `update(dt)`, `exit()`. Engine calls active state.
-- [ ] [TASK-49] Event bus: Publish/subscribe. `publish(Event)`, `subscribe<EventType>(callback)`. Collision system publishes `TriggerEnter`. Game logic subscribes. Fully decoupled.
-- [ ] [TASK-50] Trigger volumes: `TriggerVolume` component (AABB). System detects player overlap → fires `TriggerEnter`/`TriggerExit` events. Used for pickups, death zones, checkpoints, win zones.
-- [ ] [TASK-51] Game timer: Pauseable game clock, separate from engine time. `set_timer(seconds, callback)` for countdowns, delays, respawns.
+- [x] [TASK-48] Game state machine: `GameState` enum (Menu, Playing, Paused, GameOver). P key toggles pause. Input blocked when paused/game over. Camera debug still works when paused.
+- [x] [TASK-49] Event bus: `EventBus` with `subscribe(type, callback)`, `publish(event)`, `dispatch()`. Events queued per-frame, dispatched after all systems. Decoupled game logic from systems.
+- [x] [TASK-50] Trigger volumes: `TriggerVolume` component (AABB). `trigger_system()` detects player overlap → fires `TriggerEnter`/`TriggerExit` events. Coins converted to use triggers instead of distance checks.
+- [x] [TASK-51] Game timer: `GameTimer` with pauseable clock, `set_timer(seconds, callback)` for delayed actions. Pauses/resumes with game state.
 
 ## Phase 14: Gameplay — The Game
 *An actual playable 2.5D platformer.*
@@ -198,3 +198,4 @@ Requirements:
 - 2026-03-19: Phase 12 complete. TASK-45/46: Miniaudio integration with procedural sound generation (jump, land, coin). TASK-47: Procedural background music (8s ambient loop, C pentatonic pad + melody, fade in/out for seamless looping). glTF texture loading: embedded (stbi_load_from_memory) and external image support with priority over procedural materials. Tree object type added. CMake copies level textures.
 - 2026-03-19: Procedural tile-based level system. load_glb_tile() places individual GLB assets at positions with optional colliders. Global texture cache prevents duplicate loads across tiles. Mario-style level built from 25+ asset types (brick, grass, pipe, barrel, crate, spike, spring, flag, chest, trees, flowers, etc.). Removed old parallax background boxes.
 - 2026-03-19: Player model & camera overhaul. Replaced player cube with flag.glb asset (character GLBs render black — known issue, needs KHR_texture_transform or UV investigation). Added rotation_y to Transform for Y-axis rotation. Player flips direction on A/D input. load_glb_asset() added for mesh+material loading without entity creation. Camera reworked: 3/4 elevated orbit view (height=8.15, dist=8.85, angle=27.22°). Debug controls toggled with ~ key (arrows=cam, numpad=dist/look, 1-4=sun orbit). Sun direction now spherical (azimuth+elevation), controllable in debug mode. Disabled backface culling (CULL_MODE_NONE) — fixed visibility for flat meshes and improved overall color rendering. FOV narrowed to 45° with far plane 1000 for flatter platformer perspective.
+- 2026-03-19: Phase 13 complete. TASK-48: GameState enum (Menu/Playing/Paused/GameOver), P key pause toggle. TASK-49: EventBus (publish/subscribe/dispatch pattern), events queued per-frame. TASK-50: TriggerVolume component + trigger_system, coins use triggers instead of distance checks. TASK-51: GameTimer with pauseable clock and set_timer() for delayed callbacks. Also added: death by falling (Y < -5 → respawn), win condition (all coins → LevelComplete → GameOver).

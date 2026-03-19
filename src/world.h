@@ -3,6 +3,8 @@
 #include "ecs.h"
 #include "components.h"
 
+struct EventBus;  // forward declare
+
 // ── World ───────────────────────────────────────────────────────────
 struct World {
     EntityManager              entities;
@@ -11,6 +13,7 @@ struct World {
     ComponentArray<RigidBody>  rigidbodies;
     ComponentArray<BoxCollider>   colliders;
     ComponentArray<ParallaxLayer> parallax_layers;
+    ComponentArray<TriggerVolume> triggers;
 
     void destroy(Entity e) {
         if (transforms.has(e))       transforms.remove(e);
@@ -18,6 +21,7 @@ struct World {
         if (rigidbodies.has(e))      rigidbodies.remove(e);
         if (colliders.has(e))        colliders.remove(e);
         if (parallax_layers.has(e))  parallax_layers.remove(e);
+        if (triggers.has(e))         triggers.remove(e);
         entities.destroy(e);
     }
 };
@@ -28,3 +32,4 @@ void render_system(World& world, float alpha);
 void physics_system(World& world, float dt);
 void collision_system(World& world);
 void camera_system(const glm::vec3& target, float dt);
+void trigger_system(World& world, Entity player, EventBus& events);
