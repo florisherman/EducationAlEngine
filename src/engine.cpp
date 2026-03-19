@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "audio.h"
 #include "../third_party/stb_image.h"
 #include <algorithm>
 #include <fstream>
@@ -755,6 +756,7 @@ void engine_run(App& app) {
     create_shadow_map();
     create_pipeline();
     create_default_texture();
+    init_audio();
 
     app.on_init();
 
@@ -783,5 +785,6 @@ void engine_run(App& app) {
     }
 
     app.on_shutdown();
+    cleanup_audio();
     cleanup();
 }

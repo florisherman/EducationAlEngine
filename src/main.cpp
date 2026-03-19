@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "audio.h"
 #include "geometry.h"
 #include "world.h"
 #include "gltf_loader.h"
@@ -11,14 +12,19 @@ struct PlatformerApp : App {
     std::vector<Entity> coins;
 
     static constexpr float MOVE_SPEED  = 4.0f;
-    static constexpr float JUMP_FORCE  = 10.0f;
+    static constexpr float JUMP_FORCE  = 12.0f;
     static constexpr float COIN_SIZE   = 0.2f;
+
+    SoundHandle jump_sound;
+    SoundHandle land_sound;
+    SoundHandle coin_sound;
+    bool was_grounded = false;
 
     void on_init() override {
         create_game_meshes();
 
         // Load level from Blender
-        load_glb("levels/level_v3_sample.glb", world);
+        load_glb("levels/level_v4_sample.glb", world);
 
         // Player (spawns above the ground)
         player = world.entities.create();
@@ -33,6 +39,11 @@ struct PlatformerApp : App {
         spawn_coin({-4.0f, 4.5f, 0.0f});
         spawn_coin({-8.0f, 4.5f, 0.0f});
         spawn_coin({-8.0f, 7.5f, 0.0f});
+
+        // Load sounds
+        jump_sound = generate_jump_sound();
+        land_sound = generate_land_sound();
+        coin_sound = generate_coin_sound();
 
         // Background parallax layers (behind gameplay plane)
         spawn_background({-10.0f, 5.0f, -8.0f}, {6.0f, 8.0f, 1.0f}, 0.2f, {0.3f, 0.35f, 0.5f});
@@ -76,11 +87,17 @@ struct PlatformerApp : App {
         if (key_held(GLFW_KEY_SPACE) && player_collider.grounded) {
             player_body.velocity.y = JUMP_FORCE;
             player_collider.grounded = false;
+            play_sound(jump_sound);
         }
 
         // Systems
         physics_system(world, dt);
         collision_system(world);
+
+        // Land detection (airborne → grounded transition)
+        if (player_collider.grounded && !was_grounded)
+            play_sound(land_sound);
+        was_grounded = player_collider.grounded;
 
         // Coin Pickup
         const auto& player_transform = world.transforms.get(player);
@@ -91,6 +108,7 @@ struct PlatformerApp : App {
             float distance = glm::length(player_transform.position - coin_transform.position);
             if (distance < BOX_HALF + COIN_SIZE) {
                 score++;
+                play_sound(coin_sound);
                 std::cout << "Coin! Score: " << score << "/" << (score + (int)(coins.size() - 1)) << "\n";
                 world.destroy(coin);
                 it = coins.erase(it);
