@@ -13,43 +13,81 @@ static VkShaderModule create_shader(const char* path) {
     return shader_module;
 }
 
-// ── Graphics Pipeline ───────────────────────────────────────────────
-void create_pipeline() {
-    VkShaderModule vertex_shader   = create_shader("shaders/triangle.vert.spv");
-    VkShaderModule fragment_shader = create_shader("shaders/triangle.frag.spv");
-
-    VkPipelineShaderStageCreateInfo stages[2]{};
-    stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
-    stages[0].module = vertex_shader;
-    stages[0].pName  = "main";
-    stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = fragment_shader;
-    stages[1].pName  = "main";
-
+// ── Shared pipeline state helpers ───────────────────────────────────
+static VkVertexInputBindingDescription vertex_binding() {
     VkVertexInputBindingDescription binding{};
     binding.binding   = 0;
     binding.stride    = sizeof(Vertex);
     binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+    return binding;
+}
 
+// Only position is needed for shadow pass (location 0)
+static VkPipelineVertexInputStateCreateInfo shadow_vertex_input_state(
+        VkVertexInputBindingDescription& binding,
+        VkVertexInputAttributeDescription& position_attr) {
+    position_attr = {};
+    position_attr.location = 0;
+    position_attr.binding  = 0;
+    position_attr.format   = VK_FORMAT_R32G32B32_SFLOAT;
+    position_attr.offset   = offsetof(Vertex, pos);
+
+    VkPipelineVertexInputStateCreateInfo vertex_input{};
+    vertex_input.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    vertex_input.vertexBindingDescriptionCount   = 1;
+    vertex_input.pVertexBindingDescriptions      = &binding;
+    vertex_input.vertexAttributeDescriptionCount = 1;
+    vertex_input.pVertexAttributeDescriptions    = &position_attr;
+    return vertex_input;
+}
+
+// ── Graphics Pipelines ──────────────────────────────────────────────
+void create_pipeline() {
+    VkShaderModule vertex_shader   = create_shader("shaders/triangle.vert.spv");
+    VkShaderModule fragment_shader = create_shader("shaders/triangle.frag.spv");
+    VkShaderModule shadow_vertex   = create_shader("shaders/shadow.vert.spv");
+
+    // ── Shared state ────────────────────────────────────────────────
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{};
+    input_assembly.sType    = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineMultisampleStateCreateInfo multisample{};
+    multisample.sType                = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    VkPushConstantRange push_range{};
+    push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    push_range.offset     = 0;
+    push_range.size       = sizeof(PushConstants);
+
+    VkDescriptorSetLayout set_layouts[] = {g.material_layout, g.scene_layout, g.shadow_layout};
+
+    VkPipelineLayoutCreateInfo layout_info{};
+    layout_info.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layout_info.setLayoutCount         = 3;
+    layout_info.pSetLayouts            = set_layouts;
+    layout_info.pushConstantRangeCount = 1;
+    layout_info.pPushConstantRanges    = &push_range;
+    VK_CHECK(vkCreatePipelineLayout(g.device, &layout_info, nullptr, &g.pipe_layout));
+
+    // ── Main pipeline ───────────────────────────────────────────────
+    VkPipelineShaderStageCreateInfo main_stages[2]{};
+    main_stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    main_stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
+    main_stages[0].module = vertex_shader;
+    main_stages[0].pName  = "main";
+    main_stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    main_stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
+    main_stages[1].module = fragment_shader;
+    main_stages[1].pName  = "main";
+
+    auto binding = vertex_binding();
     VkVertexInputAttributeDescription attributes[4]{};
-    attributes[0].location = 0;
-    attributes[0].binding  = 0;
-    attributes[0].format   = VK_FORMAT_R32G32B32_SFLOAT;
-    attributes[0].offset   = offsetof(Vertex, pos);
-    attributes[1].location = 1;
-    attributes[1].binding  = 0;
-    attributes[1].format   = VK_FORMAT_R32G32B32_SFLOAT;
-    attributes[1].offset   = offsetof(Vertex, normal);
-    attributes[2].location = 2;
-    attributes[2].binding  = 0;
-    attributes[2].format   = VK_FORMAT_R32G32_SFLOAT;
-    attributes[2].offset   = offsetof(Vertex, uv);
-    attributes[3].location = 3;
-    attributes[3].binding  = 0;
-    attributes[3].format   = VK_FORMAT_R32G32B32_SFLOAT;
-    attributes[3].offset   = offsetof(Vertex, color);
+    attributes[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, pos)};
+    attributes[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, normal)};
+    attributes[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT,    offsetof(Vertex, uv)};
+    attributes[3] = {3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, color)};
 
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -58,13 +96,8 @@ void create_pipeline() {
     vertex_input.vertexAttributeDescriptionCount = 4;
     vertex_input.pVertexAttributeDescriptions    = attributes;
 
-    VkPipelineInputAssemblyStateCreateInfo input_assembly{};
-    input_assembly.sType    = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-
     VkViewport viewport{0.f, 0.f, (float)g.sc_extent.width, (float)g.sc_extent.height, 0.f, 1.f};
     VkRect2D scissor{{0, 0}, g.sc_extent};
-
     VkPipelineViewportStateCreateInfo viewport_state{};
     viewport_state.sType         = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
     viewport_state.viewportCount = 1;
@@ -78,10 +111,6 @@ void create_pipeline() {
     rasterization.cullMode    = VK_CULL_MODE_BACK_BIT;
     rasterization.frontFace   = VK_FRONT_FACE_CLOCKWISE;
     rasterization.lineWidth   = 1.0f;
-
-    VkPipelineMultisampleStateCreateInfo multisample{};
-    multisample.sType                = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
     VkPipelineDepthStencilStateCreateInfo depth_stencil{};
     depth_stencil.sType                 = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -98,21 +127,6 @@ void create_pipeline() {
     color_blend.attachmentCount = 1;
     color_blend.pAttachments    = &blend_attachment;
 
-    VkPushConstantRange push_range{};
-    push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    push_range.offset     = 0;
-    push_range.size       = sizeof(PushConstants);
-
-    VkDescriptorSetLayout set_layouts[] = {g.material_layout, g.scene_layout};
-
-    VkPipelineLayoutCreateInfo layout_info{};
-    layout_info.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout_info.setLayoutCount         = 2;
-    layout_info.pSetLayouts            = set_layouts;
-    layout_info.pushConstantRangeCount = 1;
-    layout_info.pPushConstantRanges    = &push_range;
-    VK_CHECK(vkCreatePipelineLayout(g.device, &layout_info, nullptr, &g.pipe_layout));
-
     VkFormat depth_format = VK_FORMAT_D32_SFLOAT;
     VkPipelineRenderingCreateInfo dynamic_rendering{};
     dynamic_rendering.sType                   = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
@@ -124,7 +138,7 @@ void create_pipeline() {
     pipeline_info.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     pipeline_info.pNext               = &dynamic_rendering;
     pipeline_info.stageCount          = 2;
-    pipeline_info.pStages             = stages;
+    pipeline_info.pStages             = main_stages;
     pipeline_info.pVertexInputState   = &vertex_input;
     pipeline_info.pInputAssemblyState = &input_assembly;
     pipeline_info.pViewportState      = &viewport_state;
@@ -136,6 +150,63 @@ void create_pipeline() {
 
     VK_CHECK(vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &pipeline_info, nullptr, &g.pipeline));
 
+    // ── Shadow pipeline (depth-only, no fragment shader) ────────────
+    VkPipelineShaderStageCreateInfo shadow_stage{};
+    shadow_stage.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    shadow_stage.stage  = VK_SHADER_STAGE_VERTEX_BIT;
+    shadow_stage.module = shadow_vertex;
+    shadow_stage.pName  = "main";
+
+    auto shadow_binding = vertex_binding();
+    VkVertexInputAttributeDescription shadow_pos_attr;
+    auto shadow_vi = shadow_vertex_input_state(shadow_binding, shadow_pos_attr);
+
+    uint32_t shadow_size = Engine::SHADOW_MAP_SIZE;
+    VkViewport shadow_viewport{0.f, 0.f, (float)shadow_size, (float)shadow_size, 0.f, 1.f};
+    VkRect2D shadow_scissor{{0, 0}, {shadow_size, shadow_size}};
+    VkPipelineViewportStateCreateInfo shadow_vp_state{};
+    shadow_vp_state.sType         = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    shadow_vp_state.viewportCount = 1;
+    shadow_vp_state.pViewports    = &shadow_viewport;
+    shadow_vp_state.scissorCount  = 1;
+    shadow_vp_state.pScissors     = &shadow_scissor;
+
+    VkPipelineRasterizationStateCreateInfo shadow_rasterization{};
+    shadow_rasterization.sType                = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    shadow_rasterization.polygonMode          = VK_POLYGON_MODE_FILL;
+    shadow_rasterization.cullMode             = VK_CULL_MODE_FRONT_BIT;  // front-face culling reduces acne
+    shadow_rasterization.frontFace            = VK_FRONT_FACE_CLOCKWISE;
+    shadow_rasterization.lineWidth            = 1.0f;
+    shadow_rasterization.depthBiasEnable      = VK_TRUE;
+    shadow_rasterization.depthBiasConstantFactor = 1.5f;
+    shadow_rasterization.depthBiasSlopeFactor    = 1.75f;
+
+    VkPipelineColorBlendStateCreateInfo shadow_color_blend{};
+    shadow_color_blend.sType           = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    shadow_color_blend.attachmentCount = 0;
+
+    VkPipelineRenderingCreateInfo shadow_rendering{};
+    shadow_rendering.sType                 = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+    shadow_rendering.colorAttachmentCount  = 0;
+    shadow_rendering.depthAttachmentFormat = depth_format;
+
+    VkGraphicsPipelineCreateInfo shadow_pipeline_info{};
+    shadow_pipeline_info.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    shadow_pipeline_info.pNext               = &shadow_rendering;
+    shadow_pipeline_info.stageCount          = 1;
+    shadow_pipeline_info.pStages             = &shadow_stage;
+    shadow_pipeline_info.pVertexInputState   = &shadow_vi;
+    shadow_pipeline_info.pInputAssemblyState = &input_assembly;
+    shadow_pipeline_info.pViewportState      = &shadow_vp_state;
+    shadow_pipeline_info.pRasterizationState = &shadow_rasterization;
+    shadow_pipeline_info.pMultisampleState   = &multisample;
+    shadow_pipeline_info.pDepthStencilState  = &depth_stencil;
+    shadow_pipeline_info.pColorBlendState    = &shadow_color_blend;
+    shadow_pipeline_info.layout              = g.pipe_layout;
+
+    VK_CHECK(vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &shadow_pipeline_info, nullptr, &g.shadow_pipeline));
+
+    vkDestroyShaderModule(g.device, shadow_vertex, nullptr);
     vkDestroyShaderModule(g.device, vertex_shader, nullptr);
     vkDestroyShaderModule(g.device, fragment_shader, nullptr);
 }
@@ -164,7 +235,7 @@ static void cmd_image_barrier(VkCommandBuffer command_buffer, VkImage image,
     vkCmdPipelineBarrier2(command_buffer, &dependency);
 }
 
-// ── Draw a mesh by handle ───────────────────────────────────────────
+// ── Draw a mesh (push constants) ────────────────────────────────────
 static void draw_mesh(VkCommandBuffer command_buffer, const glm::mat4& mvp,
                       const glm::mat4& model, MeshHandle handle) {
     const Mesh& mesh = g.meshes[handle.id];
@@ -178,7 +249,7 @@ static void draw_mesh(VkCommandBuffer command_buffer, const glm::mat4& mvp,
     vkCmdDrawIndexed(command_buffer, mesh.idx_count, 1, 0, 0, 0);
 }
 
-// ── Draw Frame ──────────────────────────────────────────────────────
+// ── Draw Frame (shadow pass + main pass) ────────────────────────────
 void draw_frame() {
     uint32_t frame_index = g.frame_idx;
     vkWaitForFences(g.device, 1, &g.fence_flight[frame_index], VK_TRUE, UINT64_MAX);
@@ -201,6 +272,69 @@ void draw_frame() {
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     VK_CHECK(vkBeginCommandBuffer(command_buffer, &begin_info));
 
+    // ── Compute light-space matrix ──────────────────────────────────
+    glm::vec3 sun_direction = glm::normalize(glm::vec3(0.4f, 0.8f, 0.3f));
+    glm::vec3 light_pos = g.camera_target + sun_direction * 20.0f;
+    glm::mat4 light_view = glm::lookAt(light_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::mat4 light_proj = glm::ortho(-20.0f, 20.0f, -15.0f, 15.0f, 0.1f, 50.0f);
+    light_proj[1][1] *= -1.0f;  // Vulkan Y-flip
+    glm::mat4 light_vp = light_proj * light_view;
+
+    // Update scene UBO
+    SceneData scene{};
+    scene.sun_direction = glm::vec4(sun_direction, 0.0f);
+    scene.sun_color     = glm::vec4(1.0f, 0.95f, 0.85f, 1.0f);
+    scene.ambient_color = glm::vec4(0.15f, 0.15f, 0.2f, 1.0f);
+    scene.light_vp      = light_vp;
+    std::memcpy(g.scene_ubo_mapped[frame_index], &scene, sizeof(scene));
+
+    // ── Shadow Pass ─────────────────────────────────────────────────
+    // Transition shadow map: UNDEFINED -> DEPTH_ATTACHMENT
+    cmd_image_barrier(command_buffer, g.shadow_image,
+        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+        VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT,
+        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        VK_IMAGE_ASPECT_DEPTH_BIT);
+
+    VkRenderingAttachmentInfo shadow_depth{};
+    shadow_depth.sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    shadow_depth.imageView   = g.shadow_view;
+    shadow_depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    shadow_depth.loadOp      = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    shadow_depth.storeOp     = VK_ATTACHMENT_STORE_OP_STORE;
+    shadow_depth.clearValue.depthStencil = {1.0f, 0};
+
+    uint32_t shadow_size = Engine::SHADOW_MAP_SIZE;
+    VkRenderingInfo shadow_render_info{};
+    shadow_render_info.sType                = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    shadow_render_info.renderArea           = {{0, 0}, {shadow_size, shadow_size}};
+    shadow_render_info.layerCount           = 1;
+    shadow_render_info.colorAttachmentCount = 0;
+    shadow_render_info.pDepthAttachment     = &shadow_depth;
+
+    vkCmdBeginRendering(command_buffer, &shadow_render_info);
+    vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, g.shadow_pipeline);
+
+    // Draw all meshes from light's perspective
+    for (const auto& draw_command : g.draw_list) {
+        draw_mesh(command_buffer, light_vp * draw_command.transform,
+                  draw_command.transform, draw_command.mesh);
+    }
+
+    vkCmdEndRendering(command_buffer);
+
+    // Transition shadow map: DEPTH_ATTACHMENT -> SHADER_READ_ONLY
+    cmd_image_barrier(command_buffer, g.shadow_image,
+        VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+        VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+        VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        VK_IMAGE_ASPECT_DEPTH_BIT);
+
+    // ── Main Pass ───────────────────────────────────────────────────
     // Transition color: UNDEFINED -> COLOR_ATTACHMENT
     cmd_image_barrier(command_buffer, g.sc_images[image_index],
         VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -216,7 +350,6 @@ void draw_frame() {
         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
         VK_IMAGE_ASPECT_DEPTH_BIT);
 
-    // Dynamic rendering
     VkRenderingAttachmentInfo color_attachment{};
     color_attachment.sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     color_attachment.imageView   = g.sc_views[image_index];
@@ -244,30 +377,24 @@ void draw_frame() {
     vkCmdBeginRendering(command_buffer, &render_info);
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, g.pipeline);
 
-    // Update scene UBO (lighting)
-    SceneData scene{};
-    scene.sun_direction = glm::vec4(glm::normalize(glm::vec3(0.4f, 0.8f, 0.3f)), 0.0f);
-    scene.sun_color     = glm::vec4(1.0f, 0.95f, 0.85f, 1.0f);
-    scene.ambient_color = glm::vec4(0.15f, 0.15f, 0.2f, 1.0f);
-    std::memcpy(g.scene_ubo_mapped[frame_index], &scene, sizeof(scene));
-
-    // Bind scene UBO (set 1)
+    // Bind scene UBO (set 1) and shadow map (set 2)
     vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             g.pipe_layout, 1, 1, &g.scene_descriptor_sets[frame_index], 0, nullptr);
+    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            g.pipe_layout, 2, 1, &g.shadow_descriptor_set, 0, nullptr);
 
     // View/projection from camera state
     float aspect_ratio = (float)g.sc_extent.width / (float)g.sc_extent.height;
     glm::mat4 view = glm::lookAt(g.camera_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
     glm::mat4 projection = glm::perspective(glm::radians(60.0f), aspect_ratio, 0.1f, 100.0f);
     projection[1][1] *= -1.0f;  // Vulkan Y-flip
-
     glm::mat4 view_projection = projection * view;
 
     // Sort draw list by material to minimize descriptor set switches
     std::sort(g.draw_list.begin(), g.draw_list.end(),
               [](const DrawCmd& a, const DrawCmd& b) { return a.material.id < b.material.id; });
 
-    // Draw all submitted commands, binding descriptor set per material change
+    // Draw all submitted commands
     uint32_t bound_material = UINT32_MAX;
     for (const auto& draw_command : g.draw_list) {
         if (draw_command.material.id != bound_material) {

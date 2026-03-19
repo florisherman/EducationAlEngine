@@ -299,6 +299,75 @@ void create_depth_buffer() {
     VK_CHECK(vkCreateImageView(g.device, &view_info, nullptr, &g.depth_view));
 }
 
+// ── Shadow Map ──────────────────────────────────────────────────────
+void create_shadow_map() {
+    VkFormat depth_format = VK_FORMAT_D32_SFLOAT;
+    uint32_t size = Engine::SHADOW_MAP_SIZE;
+
+    // Depth image for shadow map
+    VkImageCreateInfo image_info{};
+    image_info.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    image_info.imageType     = VK_IMAGE_TYPE_2D;
+    image_info.format        = depth_format;
+    image_info.extent        = {size, size, 1};
+    image_info.mipLevels     = 1;
+    image_info.arrayLayers   = 1;
+    image_info.samples       = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling        = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage         = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+
+    VmaAllocationCreateInfo alloc_info{};
+    alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+    alloc_info.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+
+    VK_CHECK(vmaCreateImage(g.allocator, &image_info, &alloc_info,
+                            &g.shadow_image, &g.shadow_alloc, nullptr));
+
+    // Image view
+    VkImageViewCreateInfo view_info{};
+    view_info.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image    = g.shadow_image;
+    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_info.format   = depth_format;
+    view_info.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+    VK_CHECK(vkCreateImageView(g.device, &view_info, nullptr, &g.shadow_view));
+
+    // Comparison sampler for PCF
+    VkSamplerCreateInfo sampler_info{};
+    sampler_info.sType        = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    sampler_info.magFilter    = VK_FILTER_LINEAR;
+    sampler_info.minFilter    = VK_FILTER_LINEAR;
+    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    sampler_info.borderColor  = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+    sampler_info.compareEnable = VK_TRUE;
+    sampler_info.compareOp     = VK_COMPARE_OP_LESS_OR_EQUAL;
+    VK_CHECK(vkCreateSampler(g.device, &sampler_info, nullptr, &g.shadow_sampler));
+
+    // Descriptor set for shadow map (allocated from pool)
+    VkDescriptorSetAllocateInfo desc_alloc_info{};
+    desc_alloc_info.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    desc_alloc_info.descriptorPool     = g.descriptor_pool;
+    desc_alloc_info.descriptorSetCount = 1;
+    desc_alloc_info.pSetLayouts        = &g.shadow_layout;
+    VK_CHECK(vkAllocateDescriptorSets(g.device, &desc_alloc_info, &g.shadow_descriptor_set));
+
+    VkDescriptorImageInfo desc_image_info{};
+    desc_image_info.sampler     = g.shadow_sampler;
+    desc_image_info.imageView   = g.shadow_view;
+    desc_image_info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+
+    VkWriteDescriptorSet write{};
+    write.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet          = g.shadow_descriptor_set;
+    write.dstBinding      = 0;
+    write.descriptorCount = 1;
+    write.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo      = &desc_image_info;
+    vkUpdateDescriptorSets(g.device, 1, &write, 0, nullptr);
+}
+
 // ── Command Pool & Buffers ──────────────────────────────────────────
 void create_commands() {
     VkCommandPoolCreateInfo pool_info{};
@@ -367,12 +436,12 @@ void create_descriptors() {
     material_layout_info.pBindings    = &sampler_binding;
     VK_CHECK(vkCreateDescriptorSetLayout(g.device, &material_layout_info, nullptr, &g.material_layout));
 
-    // Set 1: scene UBO (lighting)
+    // Set 1: scene UBO (lighting + shadow matrix)
     VkDescriptorSetLayoutBinding ubo_binding{};
     ubo_binding.binding         = 0;
     ubo_binding.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     ubo_binding.descriptorCount = 1;
-    ubo_binding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+    ubo_binding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
 
     VkDescriptorSetLayoutCreateInfo scene_layout_info{};
     scene_layout_info.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -380,16 +449,29 @@ void create_descriptors() {
     scene_layout_info.pBindings    = &ubo_binding;
     VK_CHECK(vkCreateDescriptorSetLayout(g.device, &scene_layout_info, nullptr, &g.scene_layout));
 
-    // Pool: 64 samplers + per-frame UBOs
+    // Set 2: shadow map (comparison sampler)
+    VkDescriptorSetLayoutBinding shadow_binding{};
+    shadow_binding.binding         = 0;
+    shadow_binding.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    shadow_binding.descriptorCount = 1;
+    shadow_binding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    VkDescriptorSetLayoutCreateInfo shadow_layout_info{};
+    shadow_layout_info.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    shadow_layout_info.bindingCount = 1;
+    shadow_layout_info.pBindings    = &shadow_binding;
+    VK_CHECK(vkCreateDescriptorSetLayout(g.device, &shadow_layout_info, nullptr, &g.shadow_layout));
+
+    // Pool: 64 material samplers + per-frame UBOs + 1 shadow sampler
     uint32_t frame_count = (uint32_t)g.sc_images.size();
     VkDescriptorPoolSize pool_sizes[] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 65},  // 64 materials + 1 shadow
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frame_count},
     };
 
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets       = 64 + frame_count;
+    pool_info.maxSets       = 65 + frame_count;
     pool_info.poolSizeCount = 2;
     pool_info.pPoolSizes    = pool_sizes;
     VK_CHECK(vkCreateDescriptorPool(g.device, &pool_info, nullptr, &g.descriptor_pool));
@@ -617,6 +699,9 @@ void cleanup() {
 
     vkDestroyImageView(g.device, g.depth_view, nullptr);
     vmaDestroyImage(g.allocator, g.depth_image, g.depth_alloc);
+    vkDestroySampler(g.device, g.shadow_sampler, nullptr);
+    vkDestroyImageView(g.device, g.shadow_view, nullptr);
+    vmaDestroyImage(g.allocator, g.shadow_image, g.shadow_alloc);
     for (auto& texture : g.textures) {
         vkDestroySampler(g.device, texture.sampler, nullptr);
         vkDestroyImageView(g.device, texture.view, nullptr);
@@ -629,8 +714,10 @@ void cleanup() {
     for (uint32_t i = 0; i < g.scene_ubos.size(); ++i)
         vmaDestroyBuffer(g.allocator, g.scene_ubos[i], g.scene_ubo_allocs[i]);
     vkDestroyDescriptorPool(g.device, g.descriptor_pool, nullptr);
+    vkDestroyDescriptorSetLayout(g.device, g.shadow_layout, nullptr);
     vkDestroyDescriptorSetLayout(g.device, g.scene_layout, nullptr);
     vkDestroyDescriptorSetLayout(g.device, g.material_layout, nullptr);
+    vkDestroyPipeline(g.device, g.shadow_pipeline, nullptr);
     vkDestroyPipeline(g.device, g.pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.pipe_layout, nullptr);
     for (uint32_t i = 0; i < g.fence_flight.size(); ++i) {
@@ -663,6 +750,7 @@ void engine_run(App& app) {
     create_sync();
     g.deletion_queues.resize(g.sc_images.size());
     create_descriptors();
+    create_shadow_map();
     create_pipeline();
     create_default_texture();
 
