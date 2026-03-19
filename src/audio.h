@@ -19,3 +19,4 @@ bool is_sound_playing(SoundHandle handle);
 SoundHandle generate_jump_sound();
 SoundHandle generate_land_sound();
 SoundHandle generate_coin_sound();
+SoundHandle generate_background_music();

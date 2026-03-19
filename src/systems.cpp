@@ -143,10 +143,27 @@ void collision_system(World& world) {
 
 // ── Camera System ───────────────────────────────────────────────────
 void camera_system(const glm::vec3& target, float dt) {
-    constexpr float SMOOTH = 5.0f;
+    // ── 1. SMOOTHING (The "Feel") ───────────────────────────────────
+    // Increase for snappy camera, decrease for "lazy" cinematic follow
+    const float SMOOTH = 5.0f;
     float interpolation = 1.0f - std::exp(-SMOOTH * dt);
+    
+    // Smoothly nudge the internal target toward the actual box
     g.camera_target = glm::mix(g.camera_target, target, interpolation);
+
+    // ── 2. CONFIG (The "Angle & Distance") ──────────────────────────
+    // TWEAK THESE TO CHANGE THE VIEW:
+    float zoom        = 0.5f;   // Larger = further away
+    float base_height = 3.0f;   // Y-axis: High = Top-down
+    float base_dist   = 5.0f;  // Z-axis: Negative = Flipped view
+
+    // ── 3. CALCULATION ──────────────────────────────────────────────
+    float h_off = base_height * zoom;
+    float d_off = base_dist   * zoom;
+
+    // ── 4. OUTPUT ───────────────────────────────────────────────────
+    // Update the global camera position used by the renderer
     g.camera_pos.x = g.camera_target.x;
-    g.camera_pos.y = g.camera_target.y + 1.5f;
-    g.camera_pos.z = g.camera_z_dist;
+    g.camera_pos.y = g.camera_target.y + h_off;
+    g.camera_pos.z = g.camera_target.z + d_off;
 }

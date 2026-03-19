@@ -176,3 +176,41 @@ SoundHandle generate_coin_sound() {
     write_wav("sounds/coin.wav", samples, SAMPLE_RATE);
     return load_sound("sounds/coin.wav");
 }
+
+SoundHandle generate_background_music() {
+    // Mellow ambient loop (~8 seconds, loopable)
+    float duration = 8.0f;
+    uint32_t sample_count = (uint32_t)(SAMPLE_RATE * duration);
+    std::vector<int16_t> samples(sample_count);
+
+    // Simple pentatonic melody notes (Hz) — pleasant and non-intrusive
+    float melody_notes[] = {262.0f, 294.0f, 330.0f, 392.0f, 440.0f, 392.0f, 330.0f, 294.0f};
+    uint32_t note_count = 8;
+    uint32_t samples_per_note = sample_count / note_count;
+
+    for (uint32_t i = 0; i < sample_count; ++i) {
+        float time = (float)i / SAMPLE_RATE;
+
+        // Pad: soft low drone chord
+        float pad = std::sin(2.0f * PI * 131.0f * time) * 0.08f   // C3
+                  + std::sin(2.0f * PI * 196.0f * time) * 0.06f   // G3
+                  + std::sin(2.0f * PI * 165.0f * time) * 0.05f;  // E3
+
+        // Melody: gentle sine plucks
+        uint32_t note_index = (i / samples_per_note) % note_count;
+        float note_progress = (float)(i % samples_per_note) / samples_per_note;
+        float melody_envelope = (1.0f - note_progress) * (1.0f - note_progress);  // fast decay
+        float melody = std::sin(2.0f * PI * melody_notes[note_index] * time) * melody_envelope * 0.1f;
+
+        // Fade in/out at loop boundaries for seamless looping
+        float loop_fade = 1.0f;
+        float fade_samples = SAMPLE_RATE * 0.3f;
+        if (i < (uint32_t)fade_samples) loop_fade = (float)i / fade_samples;
+        if (i > sample_count - (uint32_t)fade_samples) loop_fade = (float)(sample_count - i) / fade_samples;
+
+        float sample = (pad + melody) * loop_fade;
+        samples[i] = (int16_t)(sample * 32767.0f);
+    }
+    write_wav("sounds/music.wav", samples, SAMPLE_RATE);
+    return load_sound("sounds/music.wav");
+}

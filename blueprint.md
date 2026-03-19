@@ -36,7 +36,7 @@ A **2.5D platformer**: 3D rendered, gameplay on the XY plane. Side-scrolling cam
 - **Deletion queue:** Frame-delayed resource destruction keyed to swapchain fences.
 
 ## Data Model
-- **Vertex (current):** `{ float pos[3]; float color[3]; }` — upgraded later with normals + UVs.
+- **Vertex (current):** `{ float pos[3]; float normal[3]; float uv[2]; float color[3]; }`.
 - **Entity:** uint32 ID. Components attached by type.
 - **Core components:** `Transform`, `MeshRenderer`, `RigidBody`, `BoxCollider`, `TriggerVolume`.
 - **Mesh/Texture/Material:** Opaque handles returned by resource manager. Game code never touches raw Vulkan objects.
@@ -73,8 +73,9 @@ Blender (.blend) → export glTF 2.0 (.glb) → cgltf.h loads meshes/transforms/
 - Mesh objects → `MeshRenderer` + `Transform` + optional `BoxCollider`
 - Empties named `spawn_*` → player/enemy spawn points
 - Empties named `trigger_*` → trigger volumes (win zone, death zone, pickup)
-- Materials → map to engine materials by name
-- Adjacent static platforms → merge colliders at load time to prevent edge snagging
+- Materials → glTF PBR base color texture loaded first (embedded or external), falls back to name-based procedural textures
+- Name-based object recognition: `ground` (grass), `platform` (brick), `wall` (wall brick), `tree` (bark scenery)
+- Adjacent static platforms → step-up threshold (0.15) resolves edge snagging
 
 ## Git Strategy
 ```
@@ -103,14 +104,17 @@ main              ← stable, only merged into when a phase is complete
 | Phase | Name | What you learn |
 |-------|------|----------------|
 | 1-3 | Foundation ✅ | Vulkan basics, window, pipeline, geometry |
-| 4 | Crawl: Engine/Game Split | Architecture, abstraction |
-| 5 | Crawl: Components | ECS-lite, sparse sets, data-oriented thinking |
-| 6 | Walk: 2.5D Movement | Fixed timestep, platformer physics, side-scroll camera |
-| 7 | Walk: Asset Pipeline | VMA, staging buffers, glTF, deletion queue |
-| 8 | Walk: Textures & Materials | Descriptor sets, samplers, UBOs, draw sorting |
-| 9 | Run: Lighting | Normals, diffuse shading, sun |
-| 10 | Run: Shadows | Multi-pass rendering, depth sampling |
-| 11 | Run: Sky & Polish | Skybox/procedural sky, parallax |
-| 12 | Run: Audio | Miniaudio, spatial sound, game feel |
+| 4 | Crawl: Engine/Game Split ✅ | Architecture, abstraction |
+| 5 | Crawl: Components ✅ | ECS-lite, sparse sets, data-oriented thinking |
+| 6 | Walk: 2.5D Movement ✅ | Fixed timestep, platformer physics, side-scroll camera |
+| 7 | Walk: Asset Pipeline ✅ | VMA, staging buffers, glTF, deletion queue |
+| 8 | Walk: Textures & Materials ✅ | Descriptor sets, samplers, UBOs, draw sorting |
+| 9 | Run: Lighting ✅ | Normals, diffuse shading, sun |
+| 10 | Run: Shadows ✅ | Multi-pass rendering, depth sampling |
+| 11 | Run: Sky & Polish ✅ | Skybox/procedural sky, parallax |
+| 11.5 | Optimizations & Polish ✅ | Mesh dedup, camera refinement, glTF texture loading |
+| 12 | Run: Audio ✅ | Miniaudio, procedural sounds, background music |
 | 13 | Gameplay: Framework | State machine, events, timers |
 | 14 | Gameplay: The Game | Objectives, levels, win/lose |
+| 15 | Scenery & Billboards | Background quads, parallax photos, static props |
+| 16 | Animations & LODs | Sine animation, LOD system, fog, alpha blending |

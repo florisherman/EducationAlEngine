@@ -18,13 +18,14 @@ struct PlatformerApp : App {
     SoundHandle jump_sound;
     SoundHandle land_sound;
     SoundHandle coin_sound;
+    SoundHandle music;
     bool was_grounded = false;
 
     void on_init() override {
         create_game_meshes();
 
         // Load level from Blender
-        load_glb("levels/level_v4_sample.glb", world);
+        load_glb("levels/indie_platform_lvl2.glb", world);
 
         // Player (spawns above the ground)
         player = world.entities.create();
@@ -33,17 +34,17 @@ struct PlatformerApp : App {
         world.rigidbodies.add(player, {{0.0f, 0.0f, 0.0f}, true});
         world.colliders.add(player, {{BOX_HALF, BOX_HALF, BOX_HALF}, false, false});
 
-        // Coins scattered on platforms
-        spawn_coin({0.0f,  2.0f, 0.0f});
-        spawn_coin({-4.0f, 2.0f, 0.0f});
-        spawn_coin({-4.0f, 4.5f, 0.0f});
-        spawn_coin({-8.0f, 4.5f, 0.0f});
-        spawn_coin({-8.0f, 7.5f, 0.0f});
+        for (float x = 0; x > -10; x -= 3) {
+            spawn_coin({x, 1.6f, 0.0f});
+        }
 
+      
         // Load sounds
         jump_sound = generate_jump_sound();
         land_sound = generate_land_sound();
         coin_sound = generate_coin_sound();
+        music = generate_background_music();
+        play_sound_looping(music);
 
         // Background parallax layers (behind gameplay plane)
         spawn_background({-10.0f, 5.0f, -8.0f}, {6.0f, 8.0f, 1.0f}, 0.2f, {0.3f, 0.35f, 0.5f});
@@ -101,6 +102,7 @@ struct PlatformerApp : App {
 
         // Coin Pickup
         const auto& player_transform = world.transforms.get(player);
+
         for (auto it = coins.begin(); it != coins.end(); ) {
             Entity coin = *it;
             const auto& coin_transform = world.transforms.get(coin);

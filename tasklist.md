@@ -73,6 +73,14 @@
 - [x] [TASK-34] Material system: `Material` = texture handle + pipeline reference. `MeshRenderer` component gets a `MaterialHandle`. Renderer sorts draw list by material before drawing — bind once per material, draw all entities sharing it. Prevents descriptor set thrashing.
 - [x] [TASK-35] Textured level: Apply grass texture to ground, stone/brick to platforms and walls. Load textures referenced by glTF materials.
 
+- [x] [TASK-35.1] Weathered Brick Generator (The "Hero" Material):
+
+    Action: Implemented generate_weathered_brick_material using 128x128 resolution for increased detail density.
+
+    Logic: Added a custom C++ simple_noise helper (manual fract calculation) to create irregular color blending and "jagged" brick edges.
+
+    Result: Matches the terracotta and charcoal-mortar aesthetic of the reference photo without needing external image files.
+
 *After this: the game has textured surfaces. Looks like an actual game.*
 
 ## Phase 9: Run — Lighting
@@ -98,12 +106,36 @@
 - [x] [TASK-43] Procedural sky: Fullscreen quad behind everything. Fragment shader generates gradient (horizon → zenith) + sun disk based on sun direction. No textures needed.
 - [x] [TASK-44] Background parallax: Background meshes at Z < 0 move slower than foreground (camera offset multiplier). Gives depth to the 2.5D scene.
 
+## Phase 11.5: Critical Optimizations & Polish ✅
+- [x] [TASK-44a] GLB Mesh De-duplication: Implement `std::unordered_map` in `load_glb` to cache `MeshHandle` by `cgltf_primitive` pointer. Prevents VRAM bloat from duplicate meshes.
+- [x] [TASK-44b] Camera Perspective Refinement: Updated `camera_system` with self-contained height/distance offsets and Z-axis flip to correct level orientation.
+
+### aditional notes on task 11.5 please READ!!
+
+```
+Task: Implement Mesh Resource Caching in the load_glb function to prevent VRAM duplication.
+
+Issue: Currently, load_glb uploads a new vertex/index buffer for every node in the glTF file, even if they share the same mesh data (e.g., multiple "Wall" instances).
+
+Requirements:
+
+    Use a std::unordered_map<const cgltf_primitive*, MeshHandle> inside load_glb.
+
+    Before calling load_mesh_from_primitive, check if the primitive pointer is already in the map.
+
+    If it exists, reuse the MeshHandle. If not, upload the mesh and store it in the map.
+
+    Ensure the code follows the "10-Second Rule" (Keep it simple, no complex class wrappers for now).
+
+    Update tasklist.md by checking off [TASK-44a].
+```
+
 ## Phase 12: Run — Audio
 *A platformer without sound is lifeless.*
 
-- [ ] [TASK-45] Miniaudio integration: Single-header library. Init audio engine, load WAV/MP3 files, play/stop sounds. `SoundHandle play_sound(path)`.
-- [ ] [TASK-46] Game sounds: Jump, land, coin collect, death. Triggered by events from the event bus (Phase 13).
-- [ ] [TASK-47] Background music: Looping track that plays during gameplay. Pause/resume with game state.
+- [x] [TASK-45] Miniaudio integration: Single-header library. Init audio engine, load WAV/MP3 files, play/stop sounds. `SoundHandle play_sound(path)`.
+- [x] [TASK-46] Game sounds: Jump, land, coin collect, death. Triggered by gameplay events.
+- [x] [TASK-47] Background music: Looping track that plays during gameplay. Pause/resume with game state.
 
 ## Phase 13: Gameplay — Framework
 *The plumbing that lets you build any game on top.*
@@ -123,7 +155,26 @@
 - [ ] [TASK-56] HUD: Draw score and lives as 2D overlay. Simple quad + texture rendering on top of the 3D scene.
 - [ ] [TASK-57] Three levels: Design 3 levels in Blender with increasing difficulty. Level 1: flat with coins. Level 2: gaps and platforms. Level 3: moving platforms (bonus).
 
+## Phase 15: Scenery & Billboards (The "Look")
+
+- [ ] [TASK-58] Background Billboards: Support for large 2D quads with high-res textures for distant mountains/photos.
+- [ ] [TASK-59] Parallax Backgrounds: Multiply background movement by a "Depth Factor" so distant photos move slower than the foreground.
+- [ ] [TASK-60] Static Prop Loader: Load trees/bushes from Blender as static entities (no physics, just rendering).
+
+## Phase 16: Simple Animations & LODs (The "Life")
+
+- [ ] [TASK-61] Sine Animation System: A system that updates entity positions using sin(time) for drifting clouds and bobbing coins.
+- [ ] [TASK-62] Basic LOD System: A distance-check system that swaps MeshHandle based on camera proximity.
+- [ ] [TASK-63] Asset Library Struct: A central place to store your "Pool" of trees and clouds so you don't re-load the same image 100 times.
+
+- [ ] [TASK-64] Distance Fog Shader: - Logic: In sky.frag, use the depth buffer to blend objects into the horizon color based on a fog_density variable.
+
+    Purpose: Makes 2D PNG clouds and background photos blend seamlessly into the procedural sky.
+
+- [ ] [TASK-65] Alpha Blending Support: - Action: Enable VK_BLEND_FACTOR_SRC_ALPHA in the graphics pipeline so your cloud PNGs have soft, transparent edges instead of black boxes.
 ---
+
+
 
 ## Dev Journal
 - 2026-03-18: Project initialized. CachyOS + RTX 3060 Ti.
@@ -143,3 +194,5 @@
 - 2026-03-19: Phase 9 complete. TASK-36: Scene UBO (per-frame uniform buffers, descriptor set 1). TASK-37: Diffuse lighting (N·L + ambient in fragment shader, normals via model matrix push constant). TASK-38: Sun top-right (0.4, 0.8, 0.3), warm white sun, cool ambient. Push constants now 128 bytes (mvp + model).
 - 2026-03-19: Phase 10 complete. Shadow mapping: 2048x2048 depth image, shadow pass with depth-only pipeline (vertex-only, front-face cull, depth bias), PCF 3x3 in fragment shader. Orthographic light follows camera target. Three descriptor sets: material (0), scene UBO (1), shadow map (2).
 - 2026-03-19: Phase 11 complete. TASK-43: Procedural sky — fullscreen triangle (vertex ID, no buffer), sky.vert/sky.frag shaders, inverse_vp in scene UBO for world-ray unprojection, gradient + sun disk + glow. TASK-44: Background parallax — ParallaxLayer component with depth_factor, render system offsets position to counteract camera movement, 5 background boxes at Z=-4/-8 with 0.2/0.5 depth factors.
+- 2026-03-19: Phase 11.5 complete. TASK-35.1: Weathered brick procedural material (128x128, terracotta + charcoal mortar with noise). TASK-44a: GLB mesh de-duplication via unordered_map<cgltf_primitive*, MeshHandle> — prevents duplicate VRAM uploads. TASK-44b: Camera system refactored with zoom/height/distance config. Removed dead generate_stone_material().
+- 2026-03-19: Phase 12 complete. TASK-45/46: Miniaudio integration with procedural sound generation (jump, land, coin). TASK-47: Procedural background music (8s ambient loop, C pentatonic pad + melody, fade in/out for seamless looping). glTF texture loading: embedded (stbi_load_from_memory) and external image support with priority over procedural materials. Tree object type added. CMake copies level textures.

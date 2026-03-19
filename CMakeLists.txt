@@ -61,3 +61,10 @@ foreach(LEVEL ${LEVELS})
     get_filename_component(FNAME ${LEVEL} NAME)
     configure_file(${LEVEL} ${CMAKE_BINARY_DIR}/levels/${FNAME} COPYONLY)
 endforeach()
+
+# ── Copy level textures to build dir ──────────────────────────────
+file(GLOB LEVEL_TEXTURES ${CMAKE_SOURCE_DIR}/blender_levels/*.png ${CMAKE_SOURCE_DIR}/blender_levels/*.jpg)
+foreach(TEX ${LEVEL_TEXTURES})
+    get_filename_component(FNAME ${TEX} NAME)
+    configure_file(${TEX} ${CMAKE_BINARY_DIR}/levels/${FNAME} COPYONLY)
+endforeach()
