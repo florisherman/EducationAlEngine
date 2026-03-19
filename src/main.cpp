@@ -11,19 +11,19 @@ struct PlatformerApp : App {
     std::vector<Entity> coins;
 
     static constexpr float MOVE_SPEED  = 4.0f;
-    static constexpr float JUMP_FORCE  = 7.0f;
+    static constexpr float JUMP_FORCE  = 10.0f;
     static constexpr float COIN_SIZE   = 0.2f;
 
     void on_init() override {
         create_game_meshes();
 
         // Load level from Blender
-        load_glb("levels/level_v2_sample.glb", world);
+        load_glb("levels/level_v3_sample.glb", world);
 
         // Player (spawns above the ground)
         player = world.entities.create();
         world.transforms.add(player, {{0.0f, 3.0f, 0.0f}, {0.0f, 3.0f, 0.0f}});
-        world.renderers.add(player, {game_meshes.cube});
+        world.renderers.add(player, {game_meshes.cube, g.default_material});
         world.rigidbodies.add(player, {{0.0f, 0.0f, 0.0f}, true});
         world.colliders.add(player, {{BOX_HALF, BOX_HALF, BOX_HALF}, false, false});
 
@@ -41,7 +41,7 @@ struct PlatformerApp : App {
         Entity coin = world.entities.create();
         glm::vec3 coin_scale(COIN_SIZE * 2.0f);
         world.transforms.add(coin, {position, position, coin_scale});
-        world.renderers.add(coin, {game_meshes.coin});
+        world.renderers.add(coin, {game_meshes.coin, g.default_material});
         coins.push_back(coin);
     }
 

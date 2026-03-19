@@ -27,6 +27,8 @@ inline constexpr VkClearColorValue CLEAR_COLOR = {{0.12f, 0.12f, 0.12f, 1.0f}};
 // ── Vertex ──────────────────────────────────────────────────────────
 struct Vertex {
     float pos[3];
+    float normal[3];
+    float uv[2];
     float color[3];
 };
 
@@ -41,6 +43,24 @@ struct Mesh {
     uint32_t      idx_count   = 0;
 };
 
+// ── Texture System ──────────────────────────────────────────────────
+struct TextureHandle { uint32_t id = UINT32_MAX; };
+
+struct Texture {
+    VkImage       image      = VK_NULL_HANDLE;
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    VkImageView   view       = VK_NULL_HANDLE;
+    VkSampler     sampler    = VK_NULL_HANDLE;
+    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
+};
+
+// ── Material System ─────────────────────────────────────────────────
+struct MaterialHandle { uint32_t id = UINT32_MAX; };
+
+struct Material {
+    TextureHandle diffuse_texture;
+};
+
 // ── Push Constants ──────────────────────────────────────────────────
 struct PushConstants {
     glm::mat4 mvp;
@@ -48,8 +68,9 @@ struct PushConstants {
 
 // ── Draw Commands ───────────────────────────────────────────────────
 struct DrawCmd {
-    MeshHandle mesh;
-    glm::mat4  transform;
+    MeshHandle     mesh;
+    MaterialHandle material;
+    glm::mat4      transform;
 };
 
 // ── Engine State ────────────────────────────────────────────────────
@@ -78,8 +99,17 @@ struct Engine {
     VkPipelineLayout     pipe_layout  = VK_NULL_HANDLE;
     VkPipeline           pipeline     = VK_NULL_HANDLE;
 
+    // Descriptors
+    VkDescriptorSetLayout descriptor_layout = VK_NULL_HANDLE;
+    VkDescriptorPool      descriptor_pool   = VK_NULL_HANDLE;
+
     // Meshes
-    std::vector<Mesh>    meshes;
+    std::vector<Mesh>     meshes;
+
+    // Textures & Materials
+    std::vector<Texture>  textures;
+    std::vector<Material> materials;
+    MaterialHandle        default_material;  // white, untextured
 
     // Depth
     VkImage              depth_image  = VK_NULL_HANDLE;
@@ -131,7 +161,11 @@ void create_sync();
 void create_pipeline();
 MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
                        const uint16_t* indices, uint32_t idx_count);
-void submit_draw(MeshHandle mesh, const glm::mat4& transform);
+TextureHandle load_texture(const char* path);
+TextureHandle upload_texture(const unsigned char* pixels, uint32_t width, uint32_t height);
+MaterialHandle create_material(TextureHandle diffuse);
+void create_descriptors();
+void submit_draw(MeshHandle mesh, MaterialHandle material, const glm::mat4& transform);
 void queue_deletion(std::function<void()> deleter);
 bool key_held(int key);
 void draw_frame();

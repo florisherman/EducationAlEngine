@@ -12,7 +12,8 @@ struct Transform {
 
 // ── Mesh Renderer ───────────────────────────────────────────────────
 struct MeshRenderer {
-    MeshHandle mesh;
+    MeshHandle     mesh;
+    MaterialHandle material;
 };
 
 // ── RigidBody ───────────────────────────────────────────────────────
