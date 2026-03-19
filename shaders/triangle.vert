@@ -7,6 +7,7 @@ layout(location = 3) in vec3 in_color;
 
 layout(push_constant) uniform PushConstants {
     mat4 mvp;
+    mat4 model;
 } pc;
 
 layout(location = 0) out vec3 frag_color;
@@ -16,6 +17,6 @@ layout(location = 2) out vec2 frag_uv;
 void main() {
     gl_Position = pc.mvp * vec4(in_pos, 1.0);
     frag_color  = in_color;
-    frag_normal = in_normal;
+    frag_normal = normalize(mat3(pc.model) * in_normal);
     frag_uv     = in_uv;
 }

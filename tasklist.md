@@ -78,9 +78,9 @@
 ## Phase 9: Run — Lighting
 *Sun + diffuse shading. Everything looks 3D instead of flat.*
 
-- [ ] [TASK-36] Scene UBO: Global uniform buffer with `sun_direction`, `sun_color`, `ambient_color`. Descriptor set 0, updated per frame.
-- [ ] [TASK-37] Diffuse lighting: Fragment shader computes `max(dot(normal, sunDir), 0) * sun_color + ambient`. Meshes have depth and form.
-- [ ] [TASK-38] Light direction: Sun comes from top-right at an angle. Tweak until platforms cast visible shade differences on their faces.
+- [x] [TASK-36] Scene UBO: Global uniform buffer with `sun_direction`, `sun_color`, `ambient_color`. Descriptor set 1, per-frame buffers, updated before draw.
+- [x] [TASK-37] Diffuse lighting: Fragment shader computes `max(dot(normal, sunDir), 0) * sun_color + ambient`. Normals transformed to world space via model matrix in push constants.
+- [x] [TASK-38] Light direction: Sun from top-right `(0.4, 0.8, 0.3)`, warm white `(1.0, 0.95, 0.85)`, cool ambient `(0.15, 0.15, 0.2)`.
 
 *After this: geometry has shading and depth. Big visual upgrade.*
 
@@ -140,3 +140,4 @@
 - 2026-03-18: Phase 7 (partial). VMA replaces all manual allocation. Staging buffers for device-local mesh uploads. Per-frame deletion queue. glTF loader (cgltf.h) creates entities from .glb nodes with auto-colliders.
 - 2026-03-18: TASK-31 done. Blender level (level_v2_sample.glb) with 10 platforms + ground loaded via glTF loader. CMake copies .glb files to build/levels/. Hardcoded platform spawns replaced. Phase 7 complete (TASK-28 deferred to Phase 8, TASK-30 deferred until seam issues arise).
 - 2026-03-19: Phase 8 complete. TASK-32: Vertex upgraded (pos+normal+uv+color), shaders+pipeline updated. TASK-33: Descriptor sets (combined image sampler layout, pool, per-texture sets). TASK-34: Material system (MaterialHandle, draw sort by material, bind per change, default 1x1 white texture). TASK-28: stb_image integrated. TASK-35: Procedural textures — grass (green checkerboard), stone (grey brick pattern), wall (reddish-brown brick). Assigned by glTF node name. Fragment shader: texel * vertex_color.
+- 2026-03-19: Phase 9 complete. TASK-36: Scene UBO (per-frame uniform buffers, descriptor set 1). TASK-37: Diffuse lighting (N·L + ambient in fragment shader, normals via model matrix push constant). TASK-38: Sun top-right (0.4, 0.8, 0.3), warm white sun, cool ambient. Push constants now 128 bytes (mvp + model).

@@ -354,30 +354,91 @@ MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
 
 // ── Descriptor Set Layout & Pool ────────────────────────────────────
 void create_descriptors() {
-    // Layout: one combined image sampler at binding 0
+    // Set 0: material (combined image sampler)
     VkDescriptorSetLayoutBinding sampler_binding{};
     sampler_binding.binding         = 0;
     sampler_binding.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     sampler_binding.descriptorCount = 1;
     sampler_binding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
 
-    VkDescriptorSetLayoutCreateInfo layout_info{};
-    layout_info.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layout_info.bindingCount = 1;
-    layout_info.pBindings    = &sampler_binding;
-    VK_CHECK(vkCreateDescriptorSetLayout(g.device, &layout_info, nullptr, &g.descriptor_layout));
+    VkDescriptorSetLayoutCreateInfo material_layout_info{};
+    material_layout_info.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    material_layout_info.bindingCount = 1;
+    material_layout_info.pBindings    = &sampler_binding;
+    VK_CHECK(vkCreateDescriptorSetLayout(g.device, &material_layout_info, nullptr, &g.material_layout));
 
-    // Pool: up to 64 textures
-    VkDescriptorPoolSize pool_size{};
-    pool_size.type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 64;
+    // Set 1: scene UBO (lighting)
+    VkDescriptorSetLayoutBinding ubo_binding{};
+    ubo_binding.binding         = 0;
+    ubo_binding.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    ubo_binding.descriptorCount = 1;
+    ubo_binding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    VkDescriptorSetLayoutCreateInfo scene_layout_info{};
+    scene_layout_info.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    scene_layout_info.bindingCount = 1;
+    scene_layout_info.pBindings    = &ubo_binding;
+    VK_CHECK(vkCreateDescriptorSetLayout(g.device, &scene_layout_info, nullptr, &g.scene_layout));
+
+    // Pool: 64 samplers + per-frame UBOs
+    uint32_t frame_count = (uint32_t)g.sc_images.size();
+    VkDescriptorPoolSize pool_sizes[] = {
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64},
+        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frame_count},
+    };
 
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets       = 64;
-    pool_info.poolSizeCount = 1;
-    pool_info.pPoolSizes    = &pool_size;
+    pool_info.maxSets       = 64 + frame_count;
+    pool_info.poolSizeCount = 2;
+    pool_info.pPoolSizes    = pool_sizes;
     VK_CHECK(vkCreateDescriptorPool(g.device, &pool_info, nullptr, &g.descriptor_pool));
+
+    // Per-frame scene UBO buffers + descriptor sets
+    g.scene_ubos.resize(frame_count);
+    g.scene_ubo_allocs.resize(frame_count);
+    g.scene_ubo_mapped.resize(frame_count);
+    g.scene_descriptor_sets.resize(frame_count);
+
+    for (uint32_t i = 0; i < frame_count; ++i) {
+        VkBufferCreateInfo buffer_info{};
+        buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        buffer_info.size  = sizeof(SceneData);
+        buffer_info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+
+        VmaAllocationCreateInfo alloc_info{};
+        alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+        alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                           VMA_ALLOCATION_CREATE_MAPPED_BIT;
+
+        VmaAllocationInfo mapped_info;
+        VK_CHECK(vmaCreateBuffer(g.allocator, &buffer_info, &alloc_info,
+                                 &g.scene_ubos[i], &g.scene_ubo_allocs[i], &mapped_info));
+        g.scene_ubo_mapped[i] = mapped_info.pMappedData;
+
+        // Allocate descriptor set
+        VkDescriptorSetAllocateInfo desc_alloc_info{};
+        desc_alloc_info.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        desc_alloc_info.descriptorPool     = g.descriptor_pool;
+        desc_alloc_info.descriptorSetCount = 1;
+        desc_alloc_info.pSetLayouts        = &g.scene_layout;
+        VK_CHECK(vkAllocateDescriptorSets(g.device, &desc_alloc_info, &g.scene_descriptor_sets[i]));
+
+        // Point descriptor at buffer
+        VkDescriptorBufferInfo desc_buffer_info{};
+        desc_buffer_info.buffer = g.scene_ubos[i];
+        desc_buffer_info.offset = 0;
+        desc_buffer_info.range  = sizeof(SceneData);
+
+        VkWriteDescriptorSet write{};
+        write.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet          = g.scene_descriptor_sets[i];
+        write.dstBinding      = 0;
+        write.descriptorCount = 1;
+        write.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        write.pBufferInfo     = &desc_buffer_info;
+        vkUpdateDescriptorSets(g.device, 1, &write, 0, nullptr);
+    }
 }
 
 // ── Texture Loading (stb_image → Vulkan image) ─────────────────────
@@ -486,7 +547,7 @@ TextureHandle upload_texture(const unsigned char* pixels,
     desc_alloc_info.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     desc_alloc_info.descriptorPool     = g.descriptor_pool;
     desc_alloc_info.descriptorSetCount = 1;
-    desc_alloc_info.pSetLayouts        = &g.descriptor_layout;
+    desc_alloc_info.pSetLayouts        = &g.material_layout;
     VK_CHECK(vkAllocateDescriptorSets(g.device, &desc_alloc_info, &texture.descriptor_set));
 
     VkDescriptorImageInfo desc_image_info{};
@@ -565,8 +626,11 @@ void cleanup() {
         vmaDestroyBuffer(g.allocator, mesh.idx_buf, mesh.idx_alloc);
         vmaDestroyBuffer(g.allocator, mesh.vert_buf, mesh.vert_alloc);
     }
+    for (uint32_t i = 0; i < g.scene_ubos.size(); ++i)
+        vmaDestroyBuffer(g.allocator, g.scene_ubos[i], g.scene_ubo_allocs[i]);
     vkDestroyDescriptorPool(g.device, g.descriptor_pool, nullptr);
-    vkDestroyDescriptorSetLayout(g.device, g.descriptor_layout, nullptr);
+    vkDestroyDescriptorSetLayout(g.device, g.scene_layout, nullptr);
+    vkDestroyDescriptorSetLayout(g.device, g.material_layout, nullptr);
     vkDestroyPipeline(g.device, g.pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.pipe_layout, nullptr);
     for (uint32_t i = 0; i < g.fence_flight.size(); ++i) {

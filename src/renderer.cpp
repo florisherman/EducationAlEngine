@@ -103,10 +103,12 @@ void create_pipeline() {
     push_range.offset     = 0;
     push_range.size       = sizeof(PushConstants);
 
+    VkDescriptorSetLayout set_layouts[] = {g.material_layout, g.scene_layout};
+
     VkPipelineLayoutCreateInfo layout_info{};
     layout_info.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout_info.setLayoutCount         = 1;
-    layout_info.pSetLayouts            = &g.descriptor_layout;
+    layout_info.setLayoutCount         = 2;
+    layout_info.pSetLayouts            = set_layouts;
     layout_info.pushConstantRangeCount = 1;
     layout_info.pPushConstantRanges    = &push_range;
     VK_CHECK(vkCreatePipelineLayout(g.device, &layout_info, nullptr, &g.pipe_layout));
@@ -163,10 +165,12 @@ static void cmd_image_barrier(VkCommandBuffer command_buffer, VkImage image,
 }
 
 // ── Draw a mesh by handle ───────────────────────────────────────────
-static void draw_mesh(VkCommandBuffer command_buffer, const glm::mat4& mvp, MeshHandle handle) {
+static void draw_mesh(VkCommandBuffer command_buffer, const glm::mat4& mvp,
+                      const glm::mat4& model, MeshHandle handle) {
     const Mesh& mesh = g.meshes[handle.id];
     PushConstants push_constants{};
-    push_constants.mvp = mvp;
+    push_constants.mvp   = mvp;
+    push_constants.model = model;
     vkCmdPushConstants(command_buffer, g.pipe_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push_constants), &push_constants);
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(command_buffer, 0, 1, &mesh.vert_buf, &offset);
@@ -240,6 +244,17 @@ void draw_frame() {
     vkCmdBeginRendering(command_buffer, &render_info);
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, g.pipeline);
 
+    // Update scene UBO (lighting)
+    SceneData scene{};
+    scene.sun_direction = glm::vec4(glm::normalize(glm::vec3(0.4f, 0.8f, 0.3f)), 0.0f);
+    scene.sun_color     = glm::vec4(1.0f, 0.95f, 0.85f, 1.0f);
+    scene.ambient_color = glm::vec4(0.15f, 0.15f, 0.2f, 1.0f);
+    std::memcpy(g.scene_ubo_mapped[frame_index], &scene, sizeof(scene));
+
+    // Bind scene UBO (set 1)
+    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            g.pipe_layout, 1, 1, &g.scene_descriptor_sets[frame_index], 0, nullptr);
+
     // View/projection from camera state
     float aspect_ratio = (float)g.sc_extent.width / (float)g.sc_extent.height;
     glm::mat4 view = glm::lookAt(g.camera_pos, g.camera_target, glm::vec3(0.0f, 1.0f, 0.0f));
@@ -262,7 +277,8 @@ void draw_frame() {
             vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                     g.pipe_layout, 0, 1, &texture.descriptor_set, 0, nullptr);
         }
-        draw_mesh(command_buffer, view_projection * draw_command.transform, draw_command.mesh);
+        draw_mesh(command_buffer, view_projection * draw_command.transform,
+                  draw_command.transform, draw_command.mesh);
     }
 
     g.draw_list.clear();
