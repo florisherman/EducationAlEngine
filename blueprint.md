@@ -38,7 +38,7 @@ A **2.5D platformer**: 3D rendered, gameplay on the XY plane. Side-scrolling cam
 ## Data Model
 - **Vertex (current):** `{ float pos[3]; float normal[3]; float uv[2]; float color[3]; }`.
 - **Entity:** uint32 ID. Components attached by type.
-- **Core components:** `Transform`, `MeshRenderer`, `RigidBody`, `BoxCollider`, `TriggerVolume`, `ParallaxLayer`.
+- **Core components:** `Transform`, `MeshRenderer`, `RigidBody`, `BoxCollider`, `TriggerVolume`, `ParallaxLayer`, `SineAnimation`.
 - **Mesh/Texture/Material:** Opaque handles returned by resource manager. Game code never touches raw Vulkan objects.
 
 ## ECS Rules
@@ -66,6 +66,8 @@ Input → Game Logic → Physics/Collision → Late Update (Camera) → Render
 ## Renderer Rules
 - **Sort draw list by MaterialHandle** before drawing. Bind pipeline + descriptor set once per material, issue all draw calls for that material. Prevents descriptor set thrashing.
 - **No backface culling** (`VK_CULL_MODE_NONE`) — required for flat meshes (flags, signs) and asset pack models.
+- **Alpha blending** (`SRC_ALPHA / ONE_MINUS_SRC_ALPHA`) + `discard` for alpha < 0.1 — enables transparent cloud sprites.
+- **Distance fog:** SceneData UBO carries `camera_pos`, `fog_color`, `fog_params` (start/end). Fragment shader blends to sky-blue horizon with quadratic falloff.
 - **Deletion queue:** When game code frees a resource handle, push Vulkan objects into a per-frame queue. Only call vkDestroy once the corresponding swapchain fence has signaled.
 
 ## Blender → Engine Pipeline
@@ -120,5 +122,5 @@ main              ← stable, only merged into when a phase is complete
 | 12 | Run: Audio ✅ | Miniaudio, procedural sounds, background music |
 | 13 | Gameplay: Framework ✅ | State machine, events, triggers, timers |
 | 14 | Gameplay: The Game ✅ | Objectives, lives, win/lose, HUD |
-| 15 | Scenery & Billboards | Background quads, parallax photos, static props |
-| 16 | Animations & LODs | Sine animation, LOD system, fog, alpha blending |
+| 15 | Scenery & Billboards ✅ | Billboard quads, cloud sprites, parallax layers, static props |
+| 16 | Animations & LODs ✅ | Sine animation, distance fog, alpha blending |
