@@ -106,6 +106,32 @@ inline constexpr std::array<Vertex, 8> COIN_VERTS = {{
     {{-0.5f,  0.5f,  0.5f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f}, {1.0f, 0.95f, 0.2f}},
 }};
 
+// ── Billboard Quad (1x1, centered, faces +Z) ───────────────────────
+inline constexpr std::array<Vertex, 4> BILLBOARD_VERTS = {{
+    {{-0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}},
+    {{ 0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}},
+    {{ 0.5f,  0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}, {1.0f, 1.0f, 1.0f}},
+    {{-0.5f,  0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}},
+}};
+
+inline constexpr std::array<uint16_t, 6> BILLBOARD_INDICES = {{
+    0, 1, 2,  0, 2, 3,
+}};
+
+// ── Billboard slice (custom UV Y range) ─────────────────────────────
+// Creates a billboard quad sampling a horizontal strip of a texture.
+// uv_top/uv_bottom are in texture space (0 = top of image, 1 = bottom).
+inline MeshHandle create_billboard_slice(float uv_top, float uv_bottom) {
+    Vertex verts[4] = {
+        {{-0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, uv_bottom}, {1.0f, 1.0f, 1.0f}},
+        {{ 0.5f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, uv_bottom}, {1.0f, 1.0f, 1.0f}},
+        {{ 0.5f,  0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, uv_top},    {1.0f, 1.0f, 1.0f}},
+        {{-0.5f,  0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, uv_top},    {1.0f, 1.0f, 1.0f}},
+    };
+    uint16_t indices[6] = {0, 1, 2, 0, 2, 3};
+    return upload_mesh(verts, 4, indices, 6);
+}
+
 // ── Mesh handles (set during init) ──────────────────────────────────
 struct GameMeshes {
     MeshHandle cube;
@@ -113,6 +139,7 @@ struct GameMeshes {
     MeshHandle coin;
     MeshHandle plane;
     MeshHandle walls;
+    MeshHandle billboard;
 };
 
 extern GameMeshes game_meshes;

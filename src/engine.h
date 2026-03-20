@@ -19,8 +19,8 @@
 #include <vector>
 
 // ── Config ──────────────────────────────────────────────────────────
-inline constexpr uint32_t WIN_W = 1280;
-inline constexpr uint32_t WIN_H = 720;
+inline constexpr uint32_t WIN_W = 2460;
+inline constexpr uint32_t WIN_H = 1340;
 inline constexpr const char* APP_NAME = "EducationAlEngine";
 inline constexpr VkClearColorValue CLEAR_COLOR = {{0.12f, 0.12f, 0.12f, 1.0f}};
 
@@ -68,6 +68,9 @@ struct SceneData {
     glm::vec4 ambient_color;   // rgb, a unused
     glm::mat4 light_vp;        // light-space view-projection for shadow mapping
     glm::mat4 inverse_vp;      // inverse view-projection for sky ray direction
+    glm::vec4 camera_pos;      // xyz = camera world position, w unused
+    glm::vec4 fog_color;       // rgb = horizon/sky blend color, a unused
+    glm::vec4 fog_params;      // x = start distance, y = end distance, z/w unused
 };
 
 // ── Push Constants ──────────────────────────────────────────────────

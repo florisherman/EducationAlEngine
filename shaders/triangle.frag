@@ -4,6 +4,7 @@ layout(location = 0) in vec3 frag_color;
 layout(location = 1) in vec3 frag_normal;
 layout(location = 2) in vec2 frag_uv;
 layout(location = 3) in vec4 frag_light_space_pos;
+layout(location = 4) in vec3 frag_world_pos;
 
 layout(set = 0, binding = 0) uniform sampler2D diffuse_texture;
 
@@ -13,6 +14,9 @@ layout(set = 1, binding = 0) uniform SceneData {
     vec4 ambient_color;
     mat4 light_vp;
     mat4 inverse_vp;
+    vec4 camera_pos;
+    vec4 fog_color;
+    vec4 fog_params;    // x = start, y = end
 } scene;
 
 layout(set = 2, binding = 0) uniform sampler2DShadow shadow_map;
@@ -46,6 +50,7 @@ float compute_shadow() {
 
 void main() {
     vec4 texel = texture(diffuse_texture, frag_uv);
+    if (texel.a < 0.1) discard;  // alpha cutout for transparent sprites
     vec3 base_color = texel.rgb * frag_color;
 
     // Diffuse lighting
@@ -56,5 +61,12 @@ void main() {
     float shadow = compute_shadow();
 
     vec3 lit_color = base_color * (shadow * diffuse * scene.sun_color.rgb + scene.ambient_color.rgb);
-    out_color = vec4(lit_color, 1.0);
+
+    // Distance fog — blend to horizon color
+    float dist = distance(frag_world_pos, scene.camera_pos.xyz);
+    float fog_factor = clamp((dist - scene.fog_params.x) / (scene.fog_params.y - scene.fog_params.x), 0.0, 1.0);
+    fog_factor = fog_factor * fog_factor;  // quadratic falloff for smoother blend
+    lit_color = mix(lit_color, scene.fog_color.rgb, fog_factor);
+
+    out_color = vec4(lit_color, texel.a);
 }

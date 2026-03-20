@@ -14,6 +14,7 @@ struct World {
     ComponentArray<BoxCollider>   colliders;
     ComponentArray<ParallaxLayer> parallax_layers;
     ComponentArray<TriggerVolume> triggers;
+    ComponentArray<SineAnimation> sine_animations;
 
     void destroy(Entity e) {
         if (transforms.has(e))       transforms.remove(e);
@@ -22,6 +23,7 @@ struct World {
         if (colliders.has(e))        colliders.remove(e);
         if (parallax_layers.has(e))  parallax_layers.remove(e);
         if (triggers.has(e))         triggers.remove(e);
+        if (sine_animations.has(e))  sine_animations.remove(e);
         entities.destroy(e);
     }
 };
@@ -33,3 +35,4 @@ void physics_system(World& world, float dt);
 void collision_system(World& world);
 void camera_system(const glm::vec3& target, float dt);
 void trigger_system(World& world, Entity player, EventBus& events);
+void sine_animation_system(World& world, float time);

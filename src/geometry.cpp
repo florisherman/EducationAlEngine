@@ -13,4 +13,6 @@ void create_game_meshes() {
                                        PLANE_INDICES.data(), PLANE_INDICES.size());
     game_meshes.walls    = upload_mesh(WALL_VERTS.data(), WALL_VERTS.size(),
                                        WALL_INDICES.data(), WALL_INDICES.size());
+    game_meshes.billboard = upload_mesh(BILLBOARD_VERTS.data(), BILLBOARD_VERTS.size(),
+                                        BILLBOARD_INDICES.data(), BILLBOARD_INDICES.size());
 }

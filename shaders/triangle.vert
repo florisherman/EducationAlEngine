@@ -22,6 +22,7 @@ layout(location = 0) out vec3 frag_color;
 layout(location = 1) out vec3 frag_normal;
 layout(location = 2) out vec2 frag_uv;
 layout(location = 3) out vec4 frag_light_space_pos;
+layout(location = 4) out vec3 frag_world_pos;
 
 void main() {
     vec4 world_pos = pc.model * vec4(in_pos, 1.0);
@@ -30,4 +31,5 @@ void main() {
     frag_normal = normalize(mat3(pc.model) * in_normal);
     frag_uv     = in_uv;
     frag_light_space_pos = scene.light_vp * world_pos;
+    frag_world_pos = world_pos.xyz;
 }
