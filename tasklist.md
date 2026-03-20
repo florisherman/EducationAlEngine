@@ -168,6 +168,31 @@ Requirements:
 - [x] [TASK-63] Asset Library Struct: Existing texture cache in gltf_loader + star_asset shared across all coins. Sufficient for current asset count.
 - [x] [TASK-64] Distance Fog Shader: camera_pos, fog_color, fog_params added to SceneData UBO. Fragment shader computes distance-based fog with quadratic falloff (start=15, end=60). Blends objects into sky-blue horizon color.
 - [x] [TASK-65] Alpha Blending Support: Enabled VK_BLEND_FACTOR_SRC_ALPHA in pipeline + alpha discard in fragment shader. Done in Phase 15 for cloud sprites.
+
+---
+
+## Phase 17: Cross-Platform Port (macOS Apple Silicon + Windows)
+*Make the engine build and run on all three desktop platforms.*
+
+### Sub-phase 17a: CMake & Compiler Portability
+- [ ] [TASK-66] Cross-platform CMake: Add platform detection (`APPLE`, `WIN32`, `UNIX`). Use generator expressions for compiler flags (`-Wall` for GCC/Clang, `/W4` for MSVC). Handle MSVC-specific settings (runtime library, warning suppression for third-party).
+- [ ] [TASK-67] Cross-platform compile fixes: Audit all source files for GCC-only assumptions. Fix any MSVC or AppleClang incompatibilities (e.g. designated initializers, `__attribute__`, pragma differences). Ensure C++20 features used are supported across all three compilers.
+
+### Sub-phase 17b: macOS / MoltenVK Support
+- [ ] [TASK-68] MoltenVK instance setup: Enable `VK_KHR_portability_enumeration` instance extension and `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR` flag. Required for MoltenVK to expose its device.
+- [ ] [TASK-69] MoltenVK device setup: Enable `VK_KHR_portability_subset` device extension when available. Verify `dynamicRendering` and `synchronization2` features are supported. Log and fail gracefully if not.
+- [ ] [TASK-70] macOS CMake integration: Add `find_library(COCOA Cocoa)`, `find_library(IOKIT IOKit)` framework linking. Handle MoltenVK library path from Vulkan SDK. Set `CMAKE_OSX_ARCHITECTURES` to `arm64` for Apple Silicon.
+- [ ] [TASK-71] macOS build & test: Install deps via Homebrew (`brew install vulkan-sdk glfw glm`). Build, run, verify zero validation errors on Apple Silicon. Fix any MoltenVK-specific validation warnings.
+
+### Sub-phase 17c: Windows Support
+- [ ] [TASK-72] Windows CMake integration: Handle MSVC compile flags via generator expressions. Add `WIN32_EXECUTABLE` property if needed. Ensure `find_package(Vulkan)` works with LunarG SDK on Windows.
+- [ ] [TASK-73] Windows compile fixes: Fix any POSIX-isms (if present). Handle `min`/`max` macro conflicts (`NOMINMAX`). Ensure `std::ifstream` path handling works with Windows paths.
+- [ ] [TASK-74] Windows build & test: Build with MSVC (Visual Studio 2022) and/or Clang on Windows. Verify zero validation errors. Test with AMD and NVIDIA GPUs.
+
+### Sub-phase 17d: CI & Documentation
+- [ ] [TASK-75] GitHub Actions CI: Create `.github/workflows/build.yml` with matrix build (Linux GCC, macOS AppleClang, Windows MSVC). Install deps, cmake configure, build, report errors. Shader compilation included.
+- [ ] [TASK-76] Platform README: Add build instructions for all three platforms (dependencies, cmake commands, known issues). Keep it minimal — just what someone needs to clone and build.
+
 ---
 
 

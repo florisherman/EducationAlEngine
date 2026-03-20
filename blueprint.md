@@ -96,15 +96,64 @@ main              ← stable, only merged into when a phase is complete
 - Merge dev → main at phase completion, tag it.
 
 ## Tech Stack
-- **OS:** CachyOS (Linux/Arch)
-- **GPU:** NVIDIA RTX 3060 Ti (8GB)
-- **API:** Vulkan 1.3
+- **OS:** CachyOS (Linux/Arch) — also targeting macOS (Apple Silicon) and Windows
+- **GPU:** NVIDIA RTX 3060 Ti (8GB) / Apple M-series (MoltenVK) / Windows (any Vulkan GPU)
+- **API:** Vulkan 1.3 (MoltenVK on macOS — translates Vulkan to Metal)
 - **Memory:** VMA (VulkanMemoryAllocator)
 - **Math:** GLM (radians, depth zero-to-one)
-- **Audio:** Miniaudio (single-header)
+- **Audio:** Miniaudio (single-header, cross-platform)
 - **Build:** CMake 3.20+, C++20, glslc for SPIR-V
 - **Asset loading:** cgltf.h (glTF), stb_image.h (textures)
 - **Shaders:** GLSL 450, compiled to SPIR-V via glslc
+
+## Cross-Platform Strategy
+
+### Philosophy
+The codebase is already ~95% portable thanks to GLFW, VMA, GLM, miniaudio, stb, and cgltf being cross-platform. The port is mostly about **build system**, **MoltenVK quirks**, and **testing**.
+
+### Platform Matrix
+| Platform | GPU API | Window | Audio Backend | Status |
+|----------|---------|--------|---------------|--------|
+| Linux (x86_64) | Vulkan 1.3 native | GLFW/X11/Wayland | PulseAudio/ALSA | ✅ Primary |
+| macOS (Apple Silicon) | MoltenVK (Vulkan→Metal) | GLFW/Cocoa | CoreAudio | 🔧 Porting |
+| Windows (x86_64) | Vulkan 1.3 native | GLFW/Win32 | WASAPI/DirectSound | 🔧 Porting |
+
+### macOS / MoltenVK Considerations
+- **MoltenVK** translates Vulkan calls to Metal at runtime. Installed via Vulkan SDK for macOS.
+- **VK_KHR_portability_subset**: MoltenVK devices advertise this extension — must be enabled during device creation or `vkCreateDevice` fails.
+- **VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR**: Required instance flag on macOS to discover MoltenVK devices.
+- **Vulkan 1.3 features**: `dynamicRendering` and `synchronization2` are supported by MoltenVK 1.2+. Verify at device creation.
+- **Push constant size**: Metal guarantees 4KB, so our 128-byte push constants are safe.
+- **Depth format**: `D32_SFLOAT` is universally supported. No change needed.
+- **Shadow map**: 2048x2048 depth texture works on all Apple GPUs.
+- **No geometry shaders**: We don't use any — safe.
+- **Texture formats**: Standard RGBA8/BGRA8 — no issues.
+
+### Windows Considerations
+- **Vulkan SDK**: Install LunarG Vulkan SDK (includes glslc, validation layers, Vulkan loader).
+- **MSVC vs Clang**: CMake handles compiler detection. Use `target_compile_options` with generator expressions for MSVC flags (`/W4`) vs GCC/Clang (`-Wall`).
+- **Window size**: May need DPI-awareness for HiDPI displays.
+- **Path separators**: Already using relative paths with forward slashes — works on Windows with `std::ifstream`.
+
+### CMake Cross-Platform Pattern
+```cmake
+# Platform detection
+if(APPLE)
+    # MoltenVK portability flags, framework linking
+elseif(WIN32)
+    # MSVC compile flags, manifest for DPI
+else()
+    # Linux — current setup
+endif()
+```
+
+### What Stays the Same (No Changes Needed)
+- All game logic, ECS, components, systems
+- Shader GLSL source code (SPIR-V is platform-independent)
+- Asset loading (cgltf, stb_image)
+- Audio (miniaudio auto-selects backend)
+- Physics, collision, input (GLFW abstracts all)
+- GLM math
 
 ## Phases Overview
 | Phase | Name | What you learn |
@@ -124,3 +173,4 @@ main              ← stable, only merged into when a phase is complete
 | 14 | Gameplay: The Game ✅ | Objectives, lives, win/lose, HUD |
 | 15 | Scenery & Billboards ✅ | Billboard quads, cloud sprites, parallax layers, static props |
 | 16 | Animations & LODs ✅ | Sine animation, distance fog, alpha blending |
+| 17 | Cross-Platform Port | CMake portability, MoltenVK, Windows, CI |
