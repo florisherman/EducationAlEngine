@@ -35,6 +35,15 @@ struct BoxCollider {
     bool      grounded     = false;   // touching ground/platform below
 };
 
+// ── Sine Animation (bobbing, drifting) ──────────────────────────────
+struct SineAnimation {
+    glm::vec3 axis      = {0.0f, 1.0f, 0.0f};  // which axis to oscillate on
+    float     amplitude = 0.3f;                  // how far to move
+    float     frequency = 2.0f;                  // cycles per second
+    float     phase     = 0.0f;                  // offset so not all in sync
+    glm::vec3 base_position = {0.0f, 0.0f, 0.0f}; // original rest position
+};
+
 // ── Trigger Volume ──────────────────────────────────────────────────
 // Non-solid overlap zone. Fires TriggerEnter/TriggerExit events.
 struct TriggerVolume {

@@ -119,6 +119,13 @@ void create_pipeline() {
     depth_stencil.depthCompareOp        = VK_COMPARE_OP_LESS;
 
     VkPipelineColorBlendAttachmentState blend_attachment{};
+    blend_attachment.blendEnable         = VK_TRUE;
+    blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend_attachment.colorBlendOp        = VK_BLEND_OP_ADD;
+    blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    blend_attachment.alphaBlendOp        = VK_BLEND_OP_ADD;
     blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                                      VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
 
@@ -354,6 +361,9 @@ void draw_frame() {
     scene.ambient_color = glm::vec4(0.15f, 0.15f, 0.2f, 1.0f);
     scene.light_vp      = light_vp;
     scene.inverse_vp    = glm::inverse(view_projection);
+    scene.camera_pos    = glm::vec4(g.camera_pos, 0.0f);
+    scene.fog_color     = glm::vec4(0.6f, 0.7f, 0.9f, 1.0f);  // sky-blue horizon
+    scene.fog_params    = glm::vec4(15.0f, 60.0f, 0.0f, 0.0f); // start=15, end=60
     std::memcpy(g.scene_ubo_mapped[frame_index], &scene, sizeof(scene));
 
     // ── Shadow Pass ─────────────────────────────────────────────────

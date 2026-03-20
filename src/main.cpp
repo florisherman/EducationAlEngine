@@ -5,6 +5,7 @@
 #include "gltf_loader.h"
 #include "events.h"
 #include "game_timer.h"
+#include <random>
 
 // ── Game States ─────────────────────────────────────────────────────
 enum class GameState { Menu, Playing, Paused, GameOver };
@@ -29,6 +30,10 @@ struct PlatformerApp : App {
 
     glm::vec3 spawn_position = {0.0f, 1.5f, 0.0f};
 
+    Entity background = NULL_ENTITY;
+
+    TileAsset star_asset;
+
     SoundHandle jump_sound;
     SoundHandle land_sound;
     SoundHandle coin_sound;
@@ -39,8 +44,81 @@ struct PlatformerApp : App {
     void on_init() override {
         create_game_meshes();
 
+        // ── Load shared assets ──────────────────────────────────────
+        star_asset = load_glb_asset("tiles/star.glb");
+
         // ── Build procedural Mario-style level from tile assets ──────
         build_level();
+
+        // ── Background billboard (disabled for now) ───────────────
+        // TextureHandle bg_texture = load_texture("photos/Gemini_Generated_Image_50q95u50q95u50q9.png");
+        // MaterialHandle bg_material = create_material(bg_texture);
+        // background = world.entities.create();
+        // float bg_width = 80.0f;
+        // float bg_height = bg_width * (1536.0f / 2752.0f);
+        // world.transforms.add(background, {
+        //     {20.0f, -5.76f, -40.5f},
+        //     {20.0f, -5.76f, -40.5f},
+        //     {bg_width, bg_height, 1.0f}
+        // });
+        // world.renderers.add(background, {game_meshes.billboard, bg_material});
+        // world.parallax_layers.add(background, {0.15f});
+
+        // ── Cloud sprites (randomly scattered) ──────────────────────
+        const char* cloud_files[] = {
+            "photos/cloud_1.png", "photos/cloud_2.png",
+            "photos/cloud_3.png", "photos/cloud_4.png"
+        };
+        MaterialHandle cloud_materials[4];
+        for (int i = 0; i < 4; ++i) {
+            cloud_materials[i] = create_material(load_texture(cloud_files[i]));
+        }
+
+        std::mt19937 rng(42);  // fixed seed for reproducible layouts
+        std::uniform_real_distribution<float> cloud_x(-10.0f, 55.0f);
+        std::uniform_real_distribution<float> cloud_scale(3.0f, 9.0f);
+        std::uniform_int_distribution<int>    cloud_type(0, 3);
+
+        // 3 depth bands: far, mid, near
+        struct CloudBand { float y_min, y_max, z_min, z_max, depth_min, depth_max; int count; };
+        CloudBand bands[] = {
+            { 6.0f, 10.0f, -40.0f, -30.0f, 0.01f, 0.04f, 5 },  // far
+            { 4.0f,  7.0f, -25.0f, -15.0f, 0.05f, 0.12f, 5 },  // mid
+            { 3.0f,  5.0f, -10.0f,  -5.0f, 0.15f, 0.30f, 4 },  // near
+        };
+
+        float cloud_aspect = 392.0f / 512.0f;
+        for (const auto& band : bands) {
+            std::uniform_real_distribution<float> rand_y(band.y_min, band.y_max);
+            std::uniform_real_distribution<float> rand_z(band.z_min, band.z_max);
+            std::uniform_real_distribution<float> rand_depth(band.depth_min, band.depth_max);
+
+            for (int i = 0; i < band.count; ++i) {
+                float cx = cloud_x(rng);
+                float cy = rand_y(rng);
+                float cz = rand_z(rng);
+                float cscale = cloud_scale(rng);
+                float depth_factor = rand_depth(rng);
+                int type = cloud_type(rng);
+
+                Entity cloud = world.entities.create();
+                float cloud_width = cscale;
+                float cloud_height = cloud_width * cloud_aspect;
+                world.transforms.add(cloud, {
+                    {cx, cy, cz}, {cx, cy, cz},
+                    {cloud_width, cloud_height, 1.0f}
+                });
+                world.renderers.add(cloud, {game_meshes.billboard, cloud_materials[type]});
+                world.parallax_layers.add(cloud, {depth_factor});
+                world.sine_animations.add(cloud, {
+                    {1.0f, 0.0f, 0.0f},
+                    1.5f + cscale * 0.2f,
+                    0.05f + depth_factor * 0.1f,
+                    cx * 0.5f,
+                    {cx, cy, cz}
+                });
+            }
+        }
 
         // Player (spawns above the ground)
         TileAsset character = load_glb_asset("tiles/flag.glb");
@@ -134,6 +212,26 @@ struct PlatformerApp : App {
         float brick_h = 0.5f;
         float grass_w = 1.0f;
 
+        // ── Ground plane (wide slab under the entire level) ─────────
+        // Dark earthy green so it contrasts with the blue sky
+        unsigned char earth_pixels[4 * 4];
+        for (int i = 0; i < 4; ++i) {
+            earth_pixels[i * 4 + 0] = 45;   // R — dark brown-green
+            earth_pixels[i * 4 + 1] = 60;   // G
+            earth_pixels[i * 4 + 2] = 35;   // B
+            earth_pixels[i * 4 + 3] = 255;  // A
+        }
+        TextureHandle earth_tex = upload_texture(earth_pixels, 2, 2);
+        MaterialHandle earth_mat = create_material(earth_tex);
+
+        Entity ground_plane = world.entities.create();
+        world.transforms.add(ground_plane, {
+            {20.0f, -0.5f, 0.0f},   // centered on level, just below grass tiles
+            {20.0f, -0.5f, 0.0f},
+            {100.0f, 1.0f, 20.0f}   // very wide, thin, some depth
+        });
+        world.renderers.add(ground_plane, {game_meshes.platform, earth_mat});
+
         // =============================================================
         // SECTION 1: Starting area (x: -3 to 12)
         // =============================================================
@@ -159,10 +257,6 @@ struct PlatformerApp : App {
         for (int i = 0; i < 4; i++) {
             load_glb_tile(brick, world, {4.0f + i * brick_w, 2.5f, 0.0f}, true);
         }
-        spawn_coin({4.25f, 3.2f, 0.0f});
-        spawn_coin({4.75f, 3.2f, 0.0f});
-        spawn_coin({5.25f, 3.2f, 0.0f});
-        spawn_coin({5.75f, 3.2f, 0.0f});
 
         // Barrel obstacle
         load_glb_tile(barrel_tile, world, {7.5f, 1.0f, 0.0f}, true);
@@ -174,17 +268,11 @@ struct PlatformerApp : App {
         // Higher step
         load_glb_tile(brick, world, {10.5f, 4.0f, 0.0f}, true);
         load_glb_tile(brick, world, {11.0f, 4.0f, 0.0f}, true);
-        spawn_coin({10.75f, 4.8f, 0.0f});
-
-        // Ground coins
-        for (float x = 1.0f; x < 7.0f; x += 1.5f) {
-            spawn_coin({x, 1.2f, 0.0f});
-        }
 
         // Trees in background
-        load_glb_tile(tree_tile, world, {-2.0f, 1.0f, -1.5f}, false);
-        load_glb_tile(tree_pine, world, {3.0f, 1.0f, -2.0f}, false);
-        load_glb_tile(tree_tile, world, {8.0f, 1.0f, -1.5f}, false);
+        load_glb_tile(tree_tile, world, {-2.0f, 0.0f, -1.5f}, false);
+        load_glb_tile(tree_pine, world, {3.0f, 0.0f, -2.0f}, false);
+        load_glb_tile(tree_tile, world, {8.0f, 0.0f, -1.5f}, false);
 
         // =============================================================
         // SECTION 2: Pipe gap (x: 12 to 15) — first challenge
@@ -192,10 +280,7 @@ struct PlatformerApp : App {
         // Pipe at end of first section
         load_glb_tile(pipe_tile, world, {11.5f, 1.0f, 0.0f}, true);
 
-        // Coins over the gap (daring jump!)
-        spawn_coin({13.0f, 2.5f, 0.0f});
-        spawn_coin({13.5f, 3.0f, 0.0f});
-        spawn_coin({14.0f, 2.5f, 0.0f});
+        // (coins randomized below)
 
         // =============================================================
         // SECTION 3: Crate alley (x: 15 to 25)
@@ -221,9 +306,7 @@ struct PlatformerApp : App {
         for (int i = 0; i < 5; i++) {
             load_glb_tile(brick, world, {19.0f + i * brick_w, 3.0f, 0.0f}, true);
         }
-        spawn_coin({19.5f, 3.8f, 0.0f});
-        spawn_coin({20.0f, 3.8f, 0.0f});
-        spawn_coin({20.5f, 3.8f, 0.0f});
+        // (coins randomized below)
 
         // Spring launcher!
         load_glb_tile(spring_tile, world, {22.0f, 1.0f, 0.0f}, false);
@@ -233,24 +316,18 @@ struct PlatformerApp : App {
             load_glb_tile(platform_f, world, {22.0f + i * 1.0f, 5.0f, 0.0f}, true);
         }
         load_glb_tile(star_tile, world, {23.0f, 5.5f, 0.0f}, false);
-        spawn_coin({22.5f, 5.8f, 0.0f});
-        spawn_coin({23.0f, 5.8f, 0.0f});
-        spawn_coin({23.5f, 5.8f, 0.0f});
-        spawn_coin({24.0f, 5.8f, 0.0f});
+        // (coins randomized below)
 
         // Rocks and mushrooms decoration
         load_glb_tile(rocks_tile, world, {15.5f, 1.0f, 0.3f}, false);
         load_glb_tile(mushroom_tile, world, {23.5f, 1.0f, 0.3f}, false);
 
         // Background trees
-        load_glb_tile(tree_pine, world, {16.0f, 1.0f, -2.0f}, false);
-        load_glb_tile(tree_tile, world, {21.0f, 1.0f, -1.5f}, false);
-        load_glb_tile(tree_pine, world, {24.0f, 1.0f, -2.5f}, false);
+        load_glb_tile(tree_pine, world, {16.0f, 0.0f, -2.0f}, false);
+        load_glb_tile(tree_tile, world, {21.0f, 0.0f, -1.5f}, false);
+        load_glb_tile(tree_pine, world, {24.0f, 0.0f, -2.5f}, false);
 
-        // Ground coins between obstacles
-        spawn_coin({15.5f, 1.2f, 0.0f});
-        spawn_coin({17.5f, 1.2f, 0.0f});
-        spawn_coin({22.0f, 1.2f, 0.0f});
+        // (coins randomized below)
 
         // =============================================================
         // SECTION 4: The big gap (x: 25 to 28) — platforming challenge
@@ -260,9 +337,7 @@ struct PlatformerApp : App {
         load_glb_tile(brick, world, {27.0f, 3.0f, 0.0f}, true);
         load_glb_tile(brick, world, {27.5f, 3.0f, 0.0f}, true);
 
-        // Coins to guide the jump path
-        spawn_coin({26.0f, 2.8f, 0.0f});
-        spawn_coin({27.25f, 3.8f, 0.0f});
+        // (coins randomized below)
 
         // =============================================================
         // SECTION 5: Castle approach + staircase (x: 28 to 45)
@@ -279,19 +354,14 @@ struct PlatformerApp : App {
         load_glb_tile(barrel_tile, world, {32.0f, 1.0f, 0.0f}, true);
         load_glb_tile(barrel_tile, world, {33.5f, 1.0f, 0.0f}, true);
 
-        // Coins through barrel run
-        spawn_coin({31.0f, 1.2f, 0.0f});
-        spawn_coin({32.5f, 1.8f, 0.0f});
-        spawn_coin({34.0f, 1.2f, 0.0f});
+        // (coins randomized below)
 
         // Mid-section floating bricks with spikes below
         for (int i = 0; i < 6; i++) {
             load_glb_tile(brick, world, {35.0f + i * brick_w, 2.5f, 0.0f}, true);
         }
         load_glb_tile(spike_tile, world, {36.0f, 1.0f, 0.0f}, false);
-        spawn_coin({35.5f, 3.3f, 0.0f});
-        spawn_coin({36.5f, 3.3f, 0.0f});
-        spawn_coin({37.5f, 3.3f, 0.0f});
+        // (coins randomized below)
 
         // ── Mario staircase to the flag ──────────────────────────────
         for (int step = 0; step < 6; step++) {
@@ -308,7 +378,6 @@ struct PlatformerApp : App {
 
         // ── Treasure chest behind the flag ───────────────────────────
         load_glb_tile(chest_tile, world, {43.0f, 1.0f, 0.0f}, false);
-        spawn_coin({43.0f, 1.5f, 0.0f});
 
         // ── Hedge wall at the end ────────────────────────────────────
         load_glb_tile(hedge_tile, world, {44.0f, 1.0f, 0.0f}, true);
@@ -320,19 +389,119 @@ struct PlatformerApp : App {
         load_glb_tile(grass_deco, world, {40.0f, 1.0f, 0.3f}, false);
 
         // Background scenery for final section
-        load_glb_tile(tree_tile, world, {29.0f, 1.0f, -1.5f}, false);
-        load_glb_tile(tree_pine, world, {34.0f, 1.0f, -2.0f}, false);
-        load_glb_tile(tree_tile, world, {38.0f, 1.0f, -2.5f}, false);
-        load_glb_tile(tree_pine, world, {42.0f, 1.0f, -1.5f}, false);
-        load_glb_tile(tree_tile, world, {44.0f, 1.0f, -2.0f}, false);
+        load_glb_tile(tree_tile, world, {29.0f, 0.0f, -1.5f}, false);
+        load_glb_tile(tree_pine, world, {34.0f, 0.0f, -2.0f}, false);
+        load_glb_tile(tree_tile, world, {38.0f, 0.0f, -2.5f}, false);
+        load_glb_tile(tree_pine, world, {42.0f, 0.0f, -1.5f}, false);
+        load_glb_tile(tree_tile, world, {44.0f, 0.0f, -2.0f}, false);
+
+        // =============================================================
+        // STATIC PROPS — deep background layer (z: -4 to -6)
+        // =============================================================
+        // Large trees far back for depth
+        load_glb_tile(tree_tile, world, {-1.0f, 0.0f, -5.0f}, false);
+        load_glb_tile(tree_pine, world, {5.0f, 0.0f, -4.5f}, false);
+        load_glb_tile(tree_tile, world, {12.0f, 0.0f, -5.5f}, false);
+        load_glb_tile(tree_pine, world, {19.0f, 0.0f, -4.0f}, false);
+        load_glb_tile(tree_tile, world, {26.0f, 0.0f, -5.0f}, false);
+        load_glb_tile(tree_pine, world, {33.0f, 0.0f, -4.5f}, false);
+        load_glb_tile(tree_tile, world, {40.0f, 0.0f, -5.5f}, false);
+
+        // Mid-depth trees (z: -3 to -3.5)
+        load_glb_tile(tree_pine, world, {1.0f, 0.0f, -3.0f}, false);
+        load_glb_tile(tree_tile, world, {10.0f, 0.0f, -3.5f}, false);
+        load_glb_tile(tree_pine, world, {17.0f, 0.0f, -3.0f}, false);
+        load_glb_tile(tree_tile, world, {25.0f, 0.0f, -3.5f}, false);
+        load_glb_tile(tree_pine, world, {31.0f, 0.0f, -3.0f}, false);
+        load_glb_tile(tree_tile, world, {37.0f, 0.0f, -3.5f}, false);
+        load_glb_tile(tree_pine, world, {43.0f, 0.0f, -3.0f}, false);
+
+        // =============================================================
+        // STATIC PROPS — foreground decorations (z: 0.3 to 0.5)
+        // =============================================================
+        // Section 1 extras
+        load_glb_tile(rocks_tile, world, {-2.5f, 1.0f, 0.4f}, false);
+        load_glb_tile(flowers_tile, world, {4.5f, 1.0f, 0.4f}, false);
+        load_glb_tile(plant_tile, world, {7.0f, 1.0f, 0.5f}, false);
+
+        // Section 3 extras
+        load_glb_tile(flowers_tile, world, {16.5f, 1.0f, 0.4f}, false);
+        load_glb_tile(rocks_tile, world, {20.0f, 1.0f, 0.5f}, false);
+        load_glb_tile(mushroom_tile, world, {21.5f, 1.0f, 0.4f}, false);
+
+        // Section 5 extras
+        load_glb_tile(rocks_tile, world, {30.5f, 1.0f, 0.4f}, false);
+        load_glb_tile(flowers_tile, world, {33.0f, 1.0f, 0.5f}, false);
+        load_glb_tile(mushroom_tile, world, {36.5f, 1.0f, 0.4f}, false);
+        load_glb_tile(plant_tile, world, {41.0f, 1.0f, 0.5f}, false);
+        load_glb_tile(rocks_tile, world, {43.5f, 1.0f, 0.4f}, false);
+
+        // =============================================================
+        // RANDOMIZED COINS — scattered across level sections
+        // =============================================================
+        std::mt19937 coin_rng(123);  // fixed seed for reproducible layouts
+        std::uniform_real_distribution<float> coin_jitter(-0.3f, 0.3f);
+
+        // Section 1: ground coins (x: -1 to 11)
+        for (float x = 0.0f; x < 11.0f; x += 1.2f + std::abs(coin_jitter(coin_rng))) {
+            spawn_coin({x + coin_jitter(coin_rng), 1.3f, 0.0f});
+        }
+        // Section 1: above floating bricks
+        for (int i = 0; i < 3; ++i) {
+            spawn_coin({4.25f + i * 0.6f + coin_jitter(coin_rng), 3.2f, 0.0f});
+        }
+        // Section 1: high step reward
+        spawn_coin({10.75f + coin_jitter(coin_rng), 4.8f, 0.0f});
+
+        // Section 2: gap coins (x: 12.5 to 14.5)
+        for (float x = 12.5f; x < 14.5f; x += 0.7f) {
+            float arc_y = 2.5f + std::sin((x - 12.5f) * 1.5f) * 0.8f;
+            spawn_coin({x + coin_jitter(coin_rng), arc_y, 0.0f});
+        }
+
+        // Section 3: ground coins (x: 15 to 24)
+        for (float x = 15.5f; x < 24.0f; x += 1.5f + std::abs(coin_jitter(coin_rng))) {
+            spawn_coin({x + coin_jitter(coin_rng), 1.3f, 0.0f});
+        }
+        // Section 3: above spike platform
+        for (int i = 0; i < 3; ++i) {
+            spawn_coin({19.5f + i * 0.7f + coin_jitter(coin_rng), 3.8f, 0.0f});
+        }
+        // Section 3: high reward platform
+        for (int i = 0; i < 4; ++i) {
+            spawn_coin({22.5f + i * 0.5f + coin_jitter(coin_rng), 5.8f, 0.0f});
+        }
+
+        // Section 4: gap stepping stones (x: 25 to 28)
+        spawn_coin({26.0f + coin_jitter(coin_rng), 2.8f, 0.0f});
+        spawn_coin({27.25f + coin_jitter(coin_rng), 3.8f, 0.0f});
+
+        // Section 5: ground coins (x: 28 to 44)
+        for (float x = 29.0f; x < 43.0f; x += 1.4f + std::abs(coin_jitter(coin_rng))) {
+            spawn_coin({x + coin_jitter(coin_rng), 1.3f, 0.0f});
+        }
+        // Section 5: above floating bricks
+        for (int i = 0; i < 3; ++i) {
+            spawn_coin({35.5f + i * 0.8f + coin_jitter(coin_rng), 3.3f, 0.0f});
+        }
+        // Section 5: chest reward
+        spawn_coin({43.0f, 1.5f, 0.0f});
     }
 
     void spawn_coin(glm::vec3 position) {
         Entity coin = world.entities.create();
-        glm::vec3 coin_scale(COIN_SIZE * 2.0f);
+        glm::vec3 coin_scale(0.5f, 0.5f, 0.5f);
         world.transforms.add(coin, {position, position, coin_scale});
-        world.renderers.add(coin, {game_meshes.coin, g.default_material});
+        world.renderers.add(coin, {star_asset.mesh, star_asset.material});
         world.triggers.add(coin, {{COIN_SIZE, COIN_SIZE, COIN_SIZE}, false});
+        // Bobbing animation — each coin gets a random phase offset based on position
+        world.sine_animations.add(coin, {
+            {0.0f, 1.0f, 0.0f},  // bob on Y axis
+            0.15f,                 // amplitude
+            1.2f,                  // frequency
+            position.x * 1.7f,    // phase offset (varies by position)
+            position              // base position
+        });
         coins.push_back(coin);
     }
 
@@ -405,6 +574,7 @@ struct PlatformerApp : App {
         physics_system(world, dt);
         collision_system(world);
         trigger_system(world, player, events);
+        sine_animation_system(world, timer.elapsed);
 
         // Land detection (airborne → grounded transition)
         if (player_collider.grounded && !was_grounded)
@@ -418,6 +588,7 @@ struct PlatformerApp : App {
 
         // Dispatch all events from this frame
         events.dispatch();
+
 
         // Camera
         camera_system(player_transform.position, dt);

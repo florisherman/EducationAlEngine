@@ -145,10 +145,10 @@ void collision_system(World& world) {
 }
 
 // ── Camera System ───────────────────────────────────────────────────
-static float cam_height   = 8.15f;
-static float cam_dist     = 8.85f;
-static float cam_look_y   = -0.2f;
-static float cam_angle    = glm::radians(27.22f);
+static float cam_height   = 3.0f;
+static float cam_dist     = 12.0f;
+static float cam_look_y   = 0.0f;
+static float cam_angle    = glm::radians(0.0f);  // straight side view
 static bool cam_debug     = false;
 static bool tilde_was_pressed = false;
 
@@ -234,5 +234,19 @@ void trigger_system(World& world, Entity player, EventBus& events) {
             events.publish({EventType::TriggerExit, player, trigger_entity});
         }
         trigger.occupied = overlapping;
+    }
+}
+
+// ── Sine Animation System ─────────────────────────────────────────
+void sine_animation_system(World& world, float time) {
+    for (uint32_t i = 0; i < world.sine_animations.size(); ++i) {
+        Entity entity = world.sine_animations.entities()[i];
+        if (!world.transforms.has(entity)) continue;
+
+        const auto& anim = world.sine_animations.data()[i];
+        auto& transform = world.transforms.get(entity);
+
+        float offset = std::sin(time * anim.frequency * 6.2832f + anim.phase) * anim.amplitude;
+        transform.position = anim.base_position + anim.axis * offset;
     }
 }
