@@ -197,20 +197,20 @@ Requirements:
 *In-game HUD, menu screens, game over/restart flow, debug overlay. Replace window-title HUD with real on-screen rendering.*
 
 ### Sub-phase 18a: Text Rendering Foundation
-- [ ] [TASK-77] Bitmap font loader: Load a monospaced bitmap font atlas (PNG sprite sheet, e.g. 16x16 grid of ASCII characters). Parse glyph metrics (fixed cell size). Store as `FontHandle` with texture + glyph UV lookup.
-- [ ] [TASK-78] Text rendering pipeline: Dedicated UI pipeline (no depth test, no lighting, screen-space orthographic projection). Vertex format: pos2D + uv + color. Alpha blending for text transparency. Renders on top of everything (after sky pass).
-- [ ] [TASK-79] Text draw API: `draw_text(font, text, x, y, scale, color)` queues text draw commands. Builds quad-per-character vertex data. Batches all text into a single draw call per frame. Screen coordinates (0,0 = top-left).
+- [x] [TASK-77] Bitmap font loader: Embedded 8x8 CP437 font, generated 128x64 RGBA atlas with glyph UV lookup.
+- [x] [TASK-78] Text rendering pipeline: Dedicated UI pipeline (no depth test, orthographic projection, alpha blending). Renders after sky pass.
+- [x] [TASK-79] Text draw API: `draw_text()`, `draw_text_centered()`, `draw_rect()` with per-frame vertex buffers, batched draw calls.
 
 ### Sub-phase 18b: In-Game HUD
-- [ ] [TASK-80] HUD overlay: Render score, lives, and timer directly on screen. Top-left: lives (heart icons or "Lives: 3"). Top-right: score ("Coins: 5/45"). Top-center: elapsed time. Replace window title HUD with on-screen text.
+- [x] [TASK-80] HUD overlay: Lives (top-left, red), Coins (top-right, yellow), Time (top-center, white). Dark background panels behind each. Scale 3x.
 - [ ] [TASK-81] HUD animations: Coin counter pulses/scales briefly on pickup. Lives counter flashes red on death. Timer changes color when low (if timed mode added later). Subtle, non-distracting.
 
 ### Sub-phase 18c: Menu Screens
-- [ ] [TASK-82] Screen manager: `ScreenType` enum (Title, Playing, Paused, GameOver). Manages transitions between screens. Each screen has its own update/render logic. Game world only updates during `Playing`.
-- [ ] [TASK-83] Title screen: Game title text centered. "Press SPACE to start" prompt (pulsing alpha). Background: camera slowly pans across the level or shows a static scene. Transition to Playing on SPACE.
-- [ ] [TASK-84] Pause screen: Semi-transparent dark overlay on top of frozen game. "PAUSED" text centered. "P to resume / ESC to quit" prompt. Game world visible but frozen underneath.
-- [ ] [TASK-85] Game Over screen: "GAME OVER" or "YOU WIN!" text with final score and time. "R to restart / ESC to quit". Differentiate win vs. lose (all coins vs. no lives). Optional: fade-in animation.
-- [ ] [TASK-86] Restart flow: Clean restart — reset all entities, coins, score, lives, timer. Reload level without restarting the engine. Transition smoothly from GameOver → Title or GameOver → Playing.
+- [x] [TASK-82] Screen manager: GameState enum (Menu, Playing, Paused, GameOver). Each state has own update/render logic. World only updates during Playing.
+- [x] [TASK-83] Title screen: "EDUCATION AL" title, pulsing "Press SPACE to start", controls legend. Camera slowly pans across level. SPACE transitions to Playing.
+- [x] [TASK-84] Pause screen: Semi-transparent dark overlay, "PAUSED" centered, "P to resume | ESC to quit" prompt.
+- [x] [TASK-85] Game Over screen: "GAME OVER" / "YOU WIN!" with final score, "R to restart | ESC to quit". Win/lose differentiated by color.
+- [x] [TASK-86] Restart flow: restart_game() resets player, respawns all coins, resets score/lives/timer. R: restart, T: return to title. Smooth transitions.
 
 ### Sub-phase 18d: Debug Overlay
 - [ ] [TASK-87] Debug HUD toggle: F3 key toggles debug overlay (separate from camera debug §). Shows real-time stats on screen in small monospace text. Semi-transparent background panel.

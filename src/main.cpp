@@ -7,6 +7,7 @@
 #include "game_timer.h"
 #include "ui.h"
 #include <random>
+#include <cmath>
 
 // ── Game States ─────────────────────────────────────────────────────
 enum class GameState { Menu, Playing, Paused, GameOver };
@@ -15,7 +16,7 @@ struct PlatformerApp : App {
     World     world;
     EventBus  events;
     GameTimer timer;
-    GameState state = GameState::Playing;
+    GameState state = GameState::Menu;
 
     Entity player = NULL_ENTITY;
     int    score  = 0;
@@ -23,6 +24,9 @@ struct PlatformerApp : App {
     int    lives  = 3;
 
     std::vector<Entity> coins;
+    std::vector<glm::vec3> coin_spawn_positions;  // saved for restart
+    float title_time = 0.0f;  // for pulsing text animation
+    bool space_was_pressed = false;
 
     static constexpr float MOVE_SPEED    = 4.0f;
     static constexpr float JUMP_FORCE    = 12.0f;
@@ -500,48 +504,84 @@ struct PlatformerApp : App {
         world.transforms.add(coin, {position, position, coin_scale});
         world.renderers.add(coin, {star_asset.mesh, star_asset.material});
         world.triggers.add(coin, {{COIN_SIZE, COIN_SIZE, COIN_SIZE}, false});
-        // Bobbing animation — each coin gets a random phase offset based on position
         world.sine_animations.add(coin, {
-            {0.0f, 1.0f, 0.0f},  // bob on Y axis
-            0.15f,                 // amplitude
-            1.2f,                  // frequency
-            position.x * 1.7f,    // phase offset (varies by position)
-            position              // base position
+            {0.0f, 1.0f, 0.0f},
+            0.15f, 1.2f,
+            position.x * 1.7f,
+            position
         });
         coins.push_back(coin);
+        coin_spawn_positions.push_back(position);
+    }
+
+    void respawn_all_coins() {
+        // Destroy remaining coins
+        for (Entity coin : coins)
+            world.destroy(coin);
+        coins.clear();
+
+        // Respawn from saved positions
+        std::vector<glm::vec3> positions = coin_spawn_positions;
+        coin_spawn_positions.clear();
+        for (const auto& pos : positions)
+            spawn_coin(pos);
+    }
+
+    void restart_game() {
+        auto& transform = world.transforms.get(player);
+        auto& body = world.rigidbodies.get(player);
+        transform.position = spawn_position;
+        transform.prev_position = spawn_position;
+        body.velocity = {0.0f, 0.0f, 0.0f};
+        score = 0;
+        lives = 3;
+        respawn_all_coins();
+        total_coins = (int)coins.size();
+        timer.reset();
+        state = GameState::Playing;
     }
 
     void on_update(float dt) override {
+        title_time += dt;
+
+        // ── Title screen ─────────────────────────────────────────────
+        bool space_pressed = key_held(GLFW_KEY_SPACE);
+        if (state == GameState::Menu) {
+            if (space_pressed && !space_was_pressed) {
+                restart_game();
+            }
+            space_was_pressed = space_pressed;
+            // Slow camera pan across level
+            float pan_x = std::fmod(title_time * 1.5f, 40.0f);
+            camera_system({pan_x, 3.0f, 0.0f}, dt);
+            sine_animation_system(world, title_time);
+            return;
+        }
+        space_was_pressed = space_pressed;
+
         // ── Pause toggle (P key) ────────────────────────────────────
         bool pause_pressed = key_held(GLFW_KEY_P);
         if (pause_pressed && !pause_was_pressed && state == GameState::Playing) {
             state = GameState::Paused;
             timer.pause();
-            std::cout << "PAUSED — press P to resume\n";
         } else if (pause_pressed && !pause_was_pressed && state == GameState::Paused) {
             state = GameState::Playing;
             timer.resume();
-            std::cout << "Resumed\n";
         }
         pause_was_pressed = pause_pressed;
 
-        // ── Restart (R key in GameOver) ─────────────────────────────
-        if (state == GameState::GameOver && key_held(GLFW_KEY_R)) {
-            // Reset player
-            auto& transform = world.transforms.get(player);
-            auto& body = world.rigidbodies.get(player);
-            transform.position = spawn_position;
-            transform.prev_position = spawn_position;
-            body.velocity = {0.0f, 0.0f, 0.0f};
-            score = 0;
-            lives = 3;
-            state = GameState::Playing;
-            timer.reset();
-            std::cout << "Restarted! Collect coins. Lives: 3\n";
+        // ── Restart / Title (R or T key in GameOver) ────────────────
+        if (state == GameState::GameOver) {
+            if (key_held(GLFW_KEY_R)) restart_game();
+            if (key_held(GLFW_KEY_T)) {
+                restart_game();
+                state = GameState::Menu;
+                title_time = 0.0f;
+            }
         }
 
         // ── State-specific update ───────────────────────────────────
-        if (state == GameState::Paused || state == GameState::Menu) {
+        if (state == GameState::Paused) {
             camera_system(world.transforms.get(player).position, dt);
             return;
         }
@@ -610,12 +650,31 @@ struct PlatformerApp : App {
     void on_render(float alpha) override {
         render_system(world, alpha);
 
+        float screen_w = (float)g.sc_extent.width;
+        float screen_h = (float)g.sc_extent.height;
+
+        // ── Title Screen ─────────────────────────────────────────────
+        if (state == GameState::Menu) {
+            draw_rect(0, 0, screen_w, screen_h, {0.0f, 0.0f, 0.0f, 0.4f});
+            draw_text_centered("EDUCATION AL", screen_w * 0.5f,
+                               screen_h * 0.25f, 6.0f, {1.0f, 0.85f, 0.2f, 1.0f});
+            draw_text_centered("A 2.5D Platformer", screen_w * 0.5f,
+                               screen_h * 0.40f, 2.5f, {0.9f, 0.9f, 0.9f, 0.8f});
+
+            // Pulsing "Press SPACE" text
+            float pulse = 0.5f + 0.5f * std::sin(title_time * 3.0f);
+            draw_text_centered("Press SPACE to start", screen_w * 0.5f,
+                               screen_h * 0.60f, 3.0f, {1.0f, 1.0f, 1.0f, pulse});
+
+            draw_text_centered("WASD: Move  |  SPACE: Jump  |  P: Pause", screen_w * 0.5f,
+                               screen_h * 0.78f, 2.0f, {0.7f, 0.7f, 0.7f, 0.6f});
+            return;
+        }
+
         // ── On-screen HUD ───────────────────────────────────────────
         float scale = 3.0f;
         float padding = 6.0f;
         float glyph = 8.0f * scale;
-        float screen_w = (float)g.sc_extent.width;
-        float screen_h = (float)g.sc_extent.height;
 
         std::string coin_text = "Coins: " + std::to_string(score) + "/" + std::to_string(total_coins);
         std::string lives_text = "Lives: " + std::to_string(lives);
@@ -660,7 +719,7 @@ struct PlatformerApp : App {
             std::string final_score = "Score: " + std::to_string(score) + "/" + std::to_string(total_coins);
             draw_text_centered(final_score.c_str(), screen_w * 0.5f,
                                screen_h * 0.5f, 3.0f, {1.0f, 1.0f, 1.0f, 1.0f});
-            draw_text_centered("R to restart  |  ESC to quit", screen_w * 0.5f,
+            draw_text_centered("R: Restart  |  T: Title  |  ESC: Quit", screen_w * 0.5f,
                                screen_h * 0.6f, 2.5f, {0.8f, 0.8f, 0.8f, 0.8f});
         }
     }
