@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "audio.h"
+#include "ui.h"
 #include "../third_party/stb_image.h"
 #include <algorithm>
 #include <fstream>
@@ -110,11 +111,21 @@ void create_instance() {
     uint32_t glfw_ext_count = 0;
     const char** glfw_exts = glfwGetRequiredInstanceExtensions(&glfw_ext_count);
 
+    // Copy GLFW extensions so we can add more if needed
+    std::vector<const char*> instance_extensions(glfw_exts, glfw_exts + glfw_ext_count);
+
     VkInstanceCreateInfo instance_info{};
-    instance_info.sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    instance_info.pApplicationInfo        = &app_info;
-    instance_info.enabledExtensionCount   = glfw_ext_count;
-    instance_info.ppEnabledExtensionNames = glfw_exts;
+    instance_info.sType            = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    instance_info.pApplicationInfo = &app_info;
+
+#ifdef __APPLE__
+    // MoltenVK requires portability enumeration to discover its device
+    instance_extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+    instance_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+#endif
+
+    instance_info.enabledExtensionCount   = (uint32_t)instance_extensions.size();
+    instance_info.ppEnabledExtensionNames = instance_extensions.data();
 
 #ifndef NDEBUG
     const char* validation[] = {"VK_LAYER_KHRONOS_validation"};
@@ -130,7 +141,7 @@ void create_surface() {
     VK_CHECK(glfwCreateWindowSurface(g.instance, g.window, nullptr, &g.surface));
 }
 
-// ── Physical Device — prefer RTX 3060 Ti ────────────────────────────
+// ── Physical Device — prefer discrete GPU, fallback to first ────────
 void pick_gpu() {
     uint32_t count = 0;
     vkEnumeratePhysicalDevices(g.instance, &count, nullptr);
@@ -139,19 +150,21 @@ void pick_gpu() {
     std::vector<VkPhysicalDevice> gpus(count);
     vkEnumeratePhysicalDevices(g.instance, &count, gpus.data());
 
+    // Prefer discrete GPU if available
     for (auto& gpu : gpus) {
         VkPhysicalDeviceProperties properties;
         vkGetPhysicalDeviceProperties(gpu, &properties);
-        if (std::strstr(properties.deviceName, "3060")) {
+        if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
             g.gpu = gpu;
             std::cout << "GPU: " << properties.deviceName << '\n';
             return;
         }
     }
+    // Fallback: first device (integrated GPU, MoltenVK, etc.)
     g.gpu = gpus[0];
     VkPhysicalDeviceProperties properties;
     vkGetPhysicalDeviceProperties(g.gpu, &properties);
-    std::cout << "GPU (fallback): " << properties.deviceName << '\n';
+    std::cout << "GPU: " << properties.deviceName << '\n';
 }
 
 // ── Queue Family ────────────────────────────────────────────────────
@@ -172,6 +185,19 @@ void find_queue_family() {
     die("No suitable queue family");
 }
 
+// ── Check if device supports a given extension ──────────────────────
+static bool device_supports_extension(VkPhysicalDevice gpu, const char* extension_name) {
+    uint32_t count = 0;
+    vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, nullptr);
+    std::vector<VkExtensionProperties> available(count);
+    vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, available.data());
+    for (const auto& ext : available) {
+        if (std::strcmp(ext.extensionName, extension_name) == 0)
+            return true;
+    }
+    return false;
+}
+
 // ── Logical Device + VMA ────────────────────────────────────────────
 void create_device() {
     float priority = 1.0f;
@@ -181,20 +207,32 @@ void create_device() {
     queue_info.queueCount       = 1;
     queue_info.pQueuePriorities = &priority;
 
-    const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char*> device_extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+
+    // MoltenVK requires portability subset extension
+    if (device_supports_extension(g.gpu, "VK_KHR_portability_subset"))
+        device_extensions.push_back("VK_KHR_portability_subset");
 
     VkPhysicalDeviceVulkan13Features features13{};
     features13.sType            = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
     features13.synchronization2 = VK_TRUE;
     features13.dynamicRendering = VK_TRUE;
 
+    // MoltenVK portability: enable mutableComparisonSamplers for shadow map PCF
+    VkPhysicalDevicePortabilitySubsetFeaturesKHR portability_features{};
+    portability_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR;
+    portability_features.mutableComparisonSamplers = VK_TRUE;
+
+    if (device_supports_extension(g.gpu, "VK_KHR_portability_subset"))
+        features13.pNext = &portability_features;
+
     VkDeviceCreateInfo device_info{};
     device_info.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     device_info.pNext                   = &features13;
     device_info.queueCreateInfoCount    = 1;
     device_info.pQueueCreateInfos       = &queue_info;
-    device_info.enabledExtensionCount   = 1;
-    device_info.ppEnabledExtensionNames = extensions;
+    device_info.enabledExtensionCount   = (uint32_t)device_extensions.size();
+    device_info.ppEnabledExtensionNames = device_extensions.data();
 
     VK_CHECK(vkCreateDevice(g.gpu, &device_info, nullptr, &g.device));
     vkGetDeviceQueue(g.device, g.queue_family, 0, &g.queue);
@@ -692,6 +730,7 @@ void queue_deletion(std::function<void()> deleter) {
 // ── Cleanup ─────────────────────────────────────────────────────────
 void cleanup() {
     vkDeviceWaitIdle(g.device);
+    cleanup_ui();
 
     // Flush all pending deletions
     for (auto& queue : g.deletion_queues)
@@ -756,6 +795,7 @@ void engine_run(App& app) {
     create_shadow_map();
     create_pipeline();
     create_default_texture();
+    init_ui();
     init_audio();
 
     app.on_init();
@@ -786,5 +826,5 @@ void engine_run(App& app) {
 
     app.on_shutdown();
     cleanup_audio();
-    cleanup();
+    cleanup();  // calls vkDeviceWaitIdle first, then destroys resources
 }

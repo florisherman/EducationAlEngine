@@ -1,5 +1,10 @@
 #pragma once
 
+// MoltenVK portability subset types are in vulkan_beta.h
+#ifdef __APPLE__
+#define VK_ENABLE_BETA_EXTENSIONS
+#endif
+
 #include <vulkan/vulkan.h>
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
@@ -19,8 +24,8 @@
 #include <vector>
 
 // ── Config ──────────────────────────────────────────────────────────
-inline constexpr uint32_t WIN_W = 2460;
-inline constexpr uint32_t WIN_H = 1340;
+inline constexpr uint32_t WIN_W = 1280;
+inline constexpr uint32_t WIN_H = 720;
 inline constexpr const char* APP_NAME = "EducationAlEngine";
 inline constexpr VkClearColorValue CLEAR_COLOR = {{0.12f, 0.12f, 0.12f, 1.0f}};
 
@@ -162,6 +167,10 @@ struct Engine {
     // Sun (spherical: azimuth = horizontal orbit, elevation = height)
     float sun_azimuth   = glm::radians(27.0f);  // matches camera angle — sun behind camera
     float sun_elevation = glm::radians(45.0f);  // 45° overhead
+
+    // Fog
+    float fog_start = 15.0f;
+    float fog_end   = 60.0f;
 };
 
 extern Engine g;

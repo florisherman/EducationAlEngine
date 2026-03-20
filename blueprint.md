@@ -60,8 +60,14 @@ A **2.5D platformer**: 3D rendered, gameplay on the XY plane. Side-scrolling cam
 ## Frame Execution Order
 Strict phase order prevents camera jitter and 1-frame lag:
 ```
-Input → Game Logic → Physics/Collision → Late Update (Camera) → Render
+Input → Game Logic → Physics/Collision → Late Update (Camera) → Render 3D → Render UI
 ```
+
+## UI System Rules
+- **Bitmap font atlas**: Monospaced ASCII sprite sheet (PNG, 16x16 grid). Single texture, one draw call per text batch.
+- **UI pipeline**: Separate Vulkan pipeline — orthographic screen-space projection, no depth test, no lighting, alpha blending. Renders after sky pass (on top of everything).
+- **Screen manager**: `ScreenType` enum drives what's visible. Each screen (Title, Playing, Paused, GameOver) has its own update + render. Game world only ticks during `Playing`.
+- **Debug overlay**: F3 toggles. Shows FPS, entity count, draw calls, camera/sun/fog state. Semi-transparent background panel. Independent of camera debug (§).
 
 ## Renderer Rules
 - **Sort draw list by MaterialHandle** before drawing. Bind pipeline + descriptor set once per material, issue all draw calls for that material. Prevents descriptor set thrashing.
@@ -174,3 +180,4 @@ endif()
 | 15 | Scenery & Billboards ✅ | Billboard quads, cloud sprites, parallax layers, static props |
 | 16 | Animations & LODs ✅ | Sine animation, distance fog, alpha blending |
 | 17 | Cross-Platform Port | CMake portability, MoltenVK, Windows, CI |
+| 18 | UI & Menu System | Bitmap fonts, HUD, menus, debug overlay |

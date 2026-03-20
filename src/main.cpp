@@ -5,6 +5,7 @@
 #include "gltf_loader.h"
 #include "events.h"
 #include "game_timer.h"
+#include "ui.h"
 #include <random>
 
 // ── Game States ─────────────────────────────────────────────────────
@@ -132,8 +133,13 @@ struct PlatformerApp : App {
         jump_sound = generate_jump_sound();
         land_sound = generate_land_sound();
         coin_sound = generate_coin_sound();
-        music = generate_background_music();
-        play_sound_looping(music);
+        music = load_sound("music/cid-s-theme.wav");
+        if (music.id != UINT32_MAX)
+            play_sound_looping(music);
+        else {
+            music = generate_background_music();
+            play_sound_looping(music);
+        }
 
 
         total_coins = (int)coins.size();
@@ -603,6 +609,60 @@ struct PlatformerApp : App {
 
     void on_render(float alpha) override {
         render_system(world, alpha);
+
+        // ── On-screen HUD ───────────────────────────────────────────
+        float scale = 3.0f;
+        float padding = 6.0f;
+        float glyph = 8.0f * scale;
+        float screen_w = (float)g.sc_extent.width;
+        float screen_h = (float)g.sc_extent.height;
+
+        std::string coin_text = "Coins: " + std::to_string(score) + "/" + std::to_string(total_coins);
+        std::string lives_text = "Lives: " + std::to_string(lives);
+        std::string time_text = "Time: " + std::to_string((int)timer.elapsed) + "s";
+
+        float hud_y = 10.0f;
+        float lives_x = 10.0f;
+        float coin_x = screen_w - coin_text.size() * glyph - 10.0f;
+        float time_x = screen_w * 0.5f - time_text.size() * glyph * 0.5f;
+
+        // Dark background panels behind HUD text (draw rects first, text on top)
+        draw_rect(lives_x - padding, hud_y - padding,
+                  lives_text.size() * glyph + padding * 2, glyph + padding * 2,
+                  {0.0f, 0.0f, 0.0f, 0.6f});
+        draw_rect(coin_x - padding, hud_y - padding,
+                  coin_text.size() * glyph + padding * 2, glyph + padding * 2,
+                  {0.0f, 0.0f, 0.0f, 0.6f});
+        draw_rect(time_x - padding, hud_y - padding,
+                  time_text.size() * glyph + padding * 2, glyph + padding * 2,
+                  {0.0f, 0.0f, 0.0f, 0.6f});
+
+        draw_text(lives_text.c_str(), lives_x, hud_y, scale, {1.0f, 0.3f, 0.3f, 1.0f});
+        draw_text(coin_text.c_str(), coin_x, hud_y, scale, {1.0f, 0.9f, 0.2f, 1.0f});
+        draw_text(time_text.c_str(), time_x, hud_y, scale, {1.0f, 1.0f, 1.0f, 1.0f});
+
+        if (state == GameState::Paused) {
+            // Semi-transparent overlay
+            draw_rect(0, 0, screen_w, screen_h, {0.0f, 0.0f, 0.0f, 0.5f});
+            draw_text_centered("PAUSED", screen_w * 0.5f,
+                               screen_h * 0.4f, 5.0f, {1.0f, 1.0f, 1.0f, 0.9f});
+            draw_text_centered("P to resume  |  ESC to quit", screen_w * 0.5f,
+                               screen_h * 0.55f, 2.5f, {0.8f, 0.8f, 0.8f, 0.8f});
+        }
+        if (state == GameState::GameOver) {
+            draw_rect(0, 0, screen_w, screen_h, {0.0f, 0.0f, 0.0f, 0.5f});
+            const char* title = (score >= total_coins) ? "YOU WIN!" : "GAME OVER";
+            glm::vec4 title_color = (score >= total_coins)
+                ? glm::vec4(0.2f, 1.0f, 0.3f, 1.0f)
+                : glm::vec4(1.0f, 0.2f, 0.2f, 1.0f);
+            draw_text_centered(title, screen_w * 0.5f,
+                               screen_h * 0.35f, 5.0f, title_color);
+            std::string final_score = "Score: " + std::to_string(score) + "/" + std::to_string(total_coins);
+            draw_text_centered(final_score.c_str(), screen_w * 0.5f,
+                               screen_h * 0.5f, 3.0f, {1.0f, 1.0f, 1.0f, 1.0f});
+            draw_text_centered("R to restart  |  ESC to quit", screen_w * 0.5f,
+                               screen_h * 0.6f, 2.5f, {0.8f, 0.8f, 0.8f, 0.8f});
+        }
     }
 
     void on_shutdown() override {}

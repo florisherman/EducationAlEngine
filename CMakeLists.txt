@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# ── Platform detection ────────────────────────────────────────────
+if(APPLE)
+    set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Build for Apple Silicon")
+endif()
+
 find_package(Vulkan REQUIRED)
 find_package(glfw3 REQUIRED)
 find_package(glm REQUIRED)
@@ -21,6 +26,7 @@ add_executable(engine
     src/stb_impl.cpp
     src/audio.cpp
     src/miniaudio_impl.cpp
+    src/ui.cpp
 )
 
 target_link_libraries(engine PRIVATE
@@ -29,8 +35,33 @@ target_link_libraries(engine PRIVATE
     glm::glm
 )
 
-target_compile_options(engine PRIVATE -Wall -Wextra -Wpedantic)
-set_source_files_properties(src/vma_impl.cpp src/stb_impl.cpp src/miniaudio_impl.cpp PROPERTIES COMPILE_FLAGS -w)
+# ── Platform-specific compile options ─────────────────────────────
+target_compile_options(engine PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic -Wno-nullability-extension>
+    $<$<CXX_COMPILER_ID:MSVC>:/W4 /permissive->
+)
+
+# Suppress warnings on third-party implementation files
+set_source_files_properties(src/vma_impl.cpp src/stb_impl.cpp src/miniaudio_impl.cpp
+    PROPERTIES COMPILE_OPTIONS
+    "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-w>$<$<CXX_COMPILER_ID:MSVC>:/w>"
+)
+
+# ── Platform-specific definitions & linking ───────────────────────
+if(WIN32)
+    target_compile_definitions(engine PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
+if(APPLE)
+    find_library(COCOA_FRAMEWORK Cocoa REQUIRED)
+    find_library(IOKIT_FRAMEWORK IOKit REQUIRED)
+    find_library(COREVIDEO_FRAMEWORK CoreVideo REQUIRED)
+    target_link_libraries(engine PRIVATE
+        ${COCOA_FRAMEWORK}
+        ${IOKIT_FRAMEWORK}
+        ${COREVIDEO_FRAMEWORK}
+    )
+endif()
 
 # ── Shader compilation ──────────────────────────────────────────────
 find_program(GLSLC glslc REQUIRED)
@@ -79,6 +110,14 @@ file(GLOB TILE_TEXTURES "${CMAKE_SOURCE_DIR}/blender_levels/procedural_level/GLB
 foreach(TEX ${TILE_TEXTURES})
     get_filename_component(FNAME ${TEX} NAME)
     configure_file(${TEX} ${CMAKE_BINARY_DIR}/tiles/Textures/${FNAME} COPYONLY)
+endforeach()
+# Create sounds dir for procedurally generated audio
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/sounds)
+# Copy music files to build dir
+file(GLOB MUSIC_FILES "${CMAKE_SOURCE_DIR}/music/*.wav" "${CMAKE_SOURCE_DIR}/music/*.mp3")
+foreach(MUSIC ${MUSIC_FILES})
+    get_filename_component(FNAME ${MUSIC} NAME)
+    configure_file(${MUSIC} ${CMAKE_BINARY_DIR}/music/${FNAME} COPYONLY)
 endforeach()
 # Copy background photos
 file(GLOB PHOTOS "${CMAKE_SOURCE_DIR}/photos/*.png" "${CMAKE_SOURCE_DIR}/photos/*.jpg")

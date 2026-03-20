@@ -175,23 +175,47 @@ Requirements:
 *Make the engine build and run on all three desktop platforms.*
 
 ### Sub-phase 17a: CMake & Compiler Portability
-- [ ] [TASK-66] Cross-platform CMake: Add platform detection (`APPLE`, `WIN32`, `UNIX`). Use generator expressions for compiler flags (`-Wall` for GCC/Clang, `/W4` for MSVC). Handle MSVC-specific settings (runtime library, warning suppression for third-party).
-- [ ] [TASK-67] Cross-platform compile fixes: Audit all source files for GCC-only assumptions. Fix any MSVC or AppleClang incompatibilities (e.g. designated initializers, `__attribute__`, pragma differences). Ensure C++20 features used are supported across all three compilers.
+- [x] [TASK-66] Cross-platform CMake: Platform detection (`APPLE`, `WIN32`), generator expressions for compiler flags (GCC/Clang: `-Wall -Wextra -Wpedantic`, MSVC: `/W4 /permissive-`), `-Wno-nullability-extension` for VMA on AppleClang, `NOMINMAX` for Windows, third-party warning suppression.
+- [x] [TASK-67] Cross-platform compile fixes: Audited all source files — no GCC-only assumptions found. All code compiles clean on AppleClang 17 with C++20. GPU selection changed from hardcoded "3060" to discrete GPU preference with fallback.
 
 ### Sub-phase 17b: macOS / MoltenVK Support
-- [ ] [TASK-68] MoltenVK instance setup: Enable `VK_KHR_portability_enumeration` instance extension and `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR` flag. Required for MoltenVK to expose its device.
-- [ ] [TASK-69] MoltenVK device setup: Enable `VK_KHR_portability_subset` device extension when available. Verify `dynamicRendering` and `synchronization2` features are supported. Log and fail gracefully if not.
-- [ ] [TASK-70] macOS CMake integration: Add `find_library(COCOA Cocoa)`, `find_library(IOKIT IOKit)` framework linking. Handle MoltenVK library path from Vulkan SDK. Set `CMAKE_OSX_ARCHITECTURES` to `arm64` for Apple Silicon.
-- [ ] [TASK-71] macOS build & test: Install deps via Homebrew (`brew install vulkan-sdk glfw glm`). Build, run, verify zero validation errors on Apple Silicon. Fix any MoltenVK-specific validation warnings.
+- [x] [TASK-68] MoltenVK instance setup: `VK_KHR_portability_enumeration` extension + `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR` flag (guarded by `__APPLE__`). `VK_ENABLE_BETA_EXTENSIONS` defined in engine.h for portability subset types.
+- [x] [TASK-69] MoltenVK device setup: `VK_KHR_portability_subset` device extension auto-detected via `device_supports_extension()`. `mutableComparisonSamplers` feature enabled for shadow map PCF sampling.
+- [x] [TASK-70] macOS CMake integration: `find_library()` for Cocoa, IOKit, CoreVideo frameworks. `CMAKE_OSX_ARCHITECTURES=arm64` for Apple Silicon.
+- [x] [TASK-71] macOS build & test: Deps via Homebrew (`vulkan-headers vulkan-loader vulkan-validationlayers vulkan-tools shaderc glfw glm`). Builds + runs with zero validation errors on Apple M4.
 
-### Sub-phase 17c: Windows Support
-- [ ] [TASK-72] Windows CMake integration: Handle MSVC compile flags via generator expressions. Add `WIN32_EXECUTABLE` property if needed. Ensure `find_package(Vulkan)` works with LunarG SDK on Windows.
-- [ ] [TASK-73] Windows compile fixes: Fix any POSIX-isms (if present). Handle `min`/`max` macro conflicts (`NOMINMAX`). Ensure `std::ifstream` path handling works with Windows paths.
-- [ ] [TASK-74] Windows build & test: Build with MSVC (Visual Studio 2022) and/or Clang on Windows. Verify zero validation errors. Test with AMD and NVIDIA GPUs.
+### Sub-phase 17c: Windows Support (Deferred — needs Windows hardware)
+- [ ] [TASK-72] Windows CMake integration
+- [ ] [TASK-73] Windows compile fixes
+- [ ] [TASK-74] Windows build & test
 
-### Sub-phase 17d: CI & Documentation
-- [ ] [TASK-75] GitHub Actions CI: Create `.github/workflows/build.yml` with matrix build (Linux GCC, macOS AppleClang, Windows MSVC). Install deps, cmake configure, build, report errors. Shader compilation included.
-- [ ] [TASK-76] Platform README: Add build instructions for all three platforms (dependencies, cmake commands, known issues). Keep it minimal — just what someone needs to clone and build.
+### Sub-phase 17d: CI & Documentation (Deferred — after Windows support)
+- [ ] [TASK-75] GitHub Actions CI
+- [ ] [TASK-76] Platform README
+
+## Phase 18: UI & Menu System (The "Polish")
+*In-game HUD, menu screens, game over/restart flow, debug overlay. Replace window-title HUD with real on-screen rendering.*
+
+### Sub-phase 18a: Text Rendering Foundation
+- [ ] [TASK-77] Bitmap font loader: Load a monospaced bitmap font atlas (PNG sprite sheet, e.g. 16x16 grid of ASCII characters). Parse glyph metrics (fixed cell size). Store as `FontHandle` with texture + glyph UV lookup.
+- [ ] [TASK-78] Text rendering pipeline: Dedicated UI pipeline (no depth test, no lighting, screen-space orthographic projection). Vertex format: pos2D + uv + color. Alpha blending for text transparency. Renders on top of everything (after sky pass).
+- [ ] [TASK-79] Text draw API: `draw_text(font, text, x, y, scale, color)` queues text draw commands. Builds quad-per-character vertex data. Batches all text into a single draw call per frame. Screen coordinates (0,0 = top-left).
+
+### Sub-phase 18b: In-Game HUD
+- [ ] [TASK-80] HUD overlay: Render score, lives, and timer directly on screen. Top-left: lives (heart icons or "Lives: 3"). Top-right: score ("Coins: 5/45"). Top-center: elapsed time. Replace window title HUD with on-screen text.
+- [ ] [TASK-81] HUD animations: Coin counter pulses/scales briefly on pickup. Lives counter flashes red on death. Timer changes color when low (if timed mode added later). Subtle, non-distracting.
+
+### Sub-phase 18c: Menu Screens
+- [ ] [TASK-82] Screen manager: `ScreenType` enum (Title, Playing, Paused, GameOver). Manages transitions between screens. Each screen has its own update/render logic. Game world only updates during `Playing`.
+- [ ] [TASK-83] Title screen: Game title text centered. "Press SPACE to start" prompt (pulsing alpha). Background: camera slowly pans across the level or shows a static scene. Transition to Playing on SPACE.
+- [ ] [TASK-84] Pause screen: Semi-transparent dark overlay on top of frozen game. "PAUSED" text centered. "P to resume / ESC to quit" prompt. Game world visible but frozen underneath.
+- [ ] [TASK-85] Game Over screen: "GAME OVER" or "YOU WIN!" text with final score and time. "R to restart / ESC to quit". Differentiate win vs. lose (all coins vs. no lives). Optional: fade-in animation.
+- [ ] [TASK-86] Restart flow: Clean restart — reset all entities, coins, score, lives, timer. Reload level without restarting the engine. Transition smoothly from GameOver → Title or GameOver → Playing.
+
+### Sub-phase 18d: Debug Overlay
+- [ ] [TASK-87] Debug HUD toggle: F3 key toggles debug overlay (separate from camera debug §). Shows real-time stats on screen in small monospace text. Semi-transparent background panel.
+- [ ] [TASK-88] Debug stats: FPS counter (frame time ms + FPS). Entity count (alive/total). Draw call count. Camera position/target. Sun direction (azimuth/elevation). Fog params (start/end). Player position + velocity + grounded state.
+- [ ] [TASK-89] Debug controls on-screen: When camera debug (§) is active, show the control legend on screen instead of printing to console. Remove all `std::cout` debug spam from camera_system.
 
 ---
 
@@ -222,3 +246,4 @@ Requirements:
 - 2026-03-19: Phase 13 complete. TASK-48: GameState enum (Menu/Playing/Paused/GameOver), P key pause toggle. TASK-49: EventBus (publish/subscribe/dispatch pattern), events queued per-frame. TASK-50: TriggerVolume component + trigger_system, coins use triggers instead of distance checks. TASK-51: GameTimer with pauseable clock and set_timer() for delayed callbacks. Also added: death by falling (Y < -5 → respawn), win condition (all coins → LevelComplete → GameOver).
 - 2026-03-19: Phase 14 (partial). TASK-52: flag.glb player with direction flipping. TASK-53: load_glb() returns LevelInfo with naming conventions (spawn_player, pickup_coin_*, trigger_exit). TASK-54: Coins use TriggerVolume events. TASK-55: 3 lives, death respawn, R to restart. TASK-56: Window title HUD (score/lives/time). TASK-57 deferred.
 - 2026-03-20: Phase 15 complete. TASK-58: Billboard quad mesh + texture loading for background images. TASK-59: Cloud sprite parallax — 4 clouds sliced from sprite sheet, 8 cloud entities at 3 depth layers (far/mid/near) with depth_factors 0.02–0.25. Alpha blending enabled (SRC_ALPHA pipeline) + alpha discard in fragment shader. TASK-60: 25+ static props (trees at 3 Z-depth layers, rocks, flowers, mushrooms, plants). Dark earth ground plane under level. Window upgraded to 2460x1340 windowed. TASK-65 (alpha blending) also completed here.
+- 2026-03-20: Phase 17a+17b complete. macOS Apple Silicon port. TASK-66: Cross-platform CMake (generator expressions, platform detection, framework linking). TASK-67: Compile fixes (discrete GPU preference fallback). TASK-68: MoltenVK instance (portability enumeration + beta extensions). TASK-69: MoltenVK device (portability subset + mutableComparisonSamplers). TASK-70: macOS CMake (Cocoa/IOKit/CoreVideo, arm64). TASK-71: Built and ran on Apple M4 with zero validation errors.

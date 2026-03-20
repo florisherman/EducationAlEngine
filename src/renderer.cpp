@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "ui.h"
 #include <algorithm>
 
 // ── Shader Module ───────────────────────────────────────────────────
@@ -363,7 +364,7 @@ void draw_frame() {
     scene.inverse_vp    = glm::inverse(view_projection);
     scene.camera_pos    = glm::vec4(g.camera_pos, 0.0f);
     scene.fog_color     = glm::vec4(0.6f, 0.7f, 0.9f, 1.0f);  // sky-blue horizon
-    scene.fog_params    = glm::vec4(15.0f, 60.0f, 0.0f, 0.0f); // start=15, end=60
+    scene.fog_params    = glm::vec4(g.fog_start, g.fog_end, 0.0f, 0.0f);
     std::memcpy(g.scene_ubo_mapped[frame_index], &scene, sizeof(scene));
 
     // ── Shadow Pass ─────────────────────────────────────────────────
@@ -486,6 +487,9 @@ void draw_frame() {
     vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             g.sky_pipe_layout, 1, 1, &g.scene_descriptor_sets[frame_index], 0, nullptr);
     vkCmdDraw(command_buffer, 3, 1, 0, 0);
+
+    // ── UI (text overlay on top of everything) ──────────────────────
+    render_ui(command_buffer);
 
     vkCmdEndRendering(command_buffer);
 
