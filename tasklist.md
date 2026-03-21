@@ -222,7 +222,41 @@ Requirements:
 
 ---
 
+## Phase 19: Skeletal Animation (Mixamo Characters)
+*Replace flag.glb placeholder with animated Mixamo characters. GPU skinning, glTF skin/animation loading, animation state machine.*
 
+### Sub-phase 19a: GPU Skinning Foundation
+- [ ] [TASK-100] SkinnedVertex struct (pos/normal/uv/color + joint_indices[4] + joint_weights[4]), SkinnedMeshHandle, upload_skinned_mesh()
+- [ ] [TASK-101] Bone palette UBO (96 mat4s) on descriptor set 3. BonePaletteGPU struct (buffer + mapped + descriptor). Default identity descriptor for non-skinned fallback
+- [ ] [TASK-102] skinned.vert + skinned_shadow.vert shaders — read bone palette, blend 4 bone matrices per vertex, transform pos+normal
+- [ ] [TASK-103] Skinned pipeline + skinned shadow pipeline (4 descriptor set layouts, 6 vertex attributes, shared fragment shader)
+- [ ] [TASK-104] SkinnedDrawCmd, skinned_draw_list, submit_skinned_draw(). Draw skinned meshes after unskinned in both shadow and main pass
+
+### Sub-phase 19b: glTF Skin & Animation Loading
+- [ ] [TASK-105] Parse JOINTS_0 and WEIGHTS_0 vertex attributes from cgltf. Auto-detect skinned mesh → upload as SkinnedMesh
+- [ ] [TASK-106] Parse cgltf_skin — bone hierarchy, inverse bind matrices, parent indices. New Skeleton struct with Bone array
+- [ ] [TASK-107] Parse cgltf_animation — keyframe timestamps, translation/rotation/scale channels. AnimationClip struct
+- [ ] [TASK-108] load_skinned_character() — unified loader returns SkinnedCharacterAsset (mesh + material + skeleton + clips)
+
+### Sub-phase 19c: Animation Playback System
+- [ ] [TASK-109] sample_animation() — binary search keyframes, lerp translation/scale, slerp rotation, compose TRS per bone
+- [ ] [TASK-110] compute_bone_matrices() — forward kinematics: propagate parent→child, multiply by inverse bind
+- [ ] [TASK-111] Animator + SkinnedMeshRenderer components, animation_system() — advances time, samples clip, uploads bone matrices to UBO each frame
+
+### Sub-phase 19d: Animation State Machine
+- [ ] [TASK-112] AnimState enum (Idle/Walk/Jump/Fall), set_animation_state(), clip index mapping
+- [ ] [TASK-113] Crossfade blending — sample both clips during transition, lerp bone matrices over ~150ms
+- [ ] [TASK-114] Connect to player controller — grounded+velocity → AnimState. Replace flag.glb player with animated character
+
+### Sub-phase 19e: Mixamo Integration & Polish
+- [ ] [TASK-115] Document Blender workflow (Mixamo FBX → apply transforms → export GLB)
+- [ ] [TASK-116] load_animation_from_glb() — load clips from separate GLB files, match bones by name
+- [ ] [TASK-117] spawn_skinned_character() helper — creates entity with all components wired up
+- [ ] [TASK-118] Polish: animated shadows verify, bind pose fallback, bone count validation, descriptor pool sizing, cleanup on destroy
+
+Dependency graph: 100+101+102 → 103 → 104, 105+106+107 → 108, 109+110 → 111 (needs 104+108), 112 → 113 → 114 (needs 111), 115+116 → 117 → 118
+
+---
 
 ## Dev Journal
 - 2026-03-18: Project initialized. CachyOS + RTX 3060 Ti.

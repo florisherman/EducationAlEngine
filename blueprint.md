@@ -37,8 +37,9 @@ A **2.5D platformer**: 3D rendered, gameplay on the XY plane. Side-scrolling cam
 
 ## Data Model
 - **Vertex (current):** `{ float pos[3]; float normal[3]; float uv[2]; float color[3]; }`.
+- **SkinnedVertex:** `{ float pos[3]; float normal[3]; float uv[2]; float color[3]; uint16_t joints[4]; float weights[4]; }` — extends Vertex with bone influence data for GPU skinning.
 - **Entity:** uint32 ID. Components attached by type.
-- **Core components:** `Transform`, `MeshRenderer`, `RigidBody`, `BoxCollider`, `TriggerVolume`, `ParallaxLayer`, `SineAnimation`.
+- **Core components:** `Transform`, `MeshRenderer`, `RigidBody`, `BoxCollider`, `TriggerVolume`, `ParallaxLayer`, `SineAnimation`, `Animator`, `SkinnedMeshRenderer`.
 - **Mesh/Texture/Material:** Opaque handles returned by resource manager. Game code never touches raw Vulkan objects.
 
 ## ECS Rules
@@ -68,6 +69,17 @@ Input → Game Logic → Physics/Collision → Late Update (Camera) → Render 3
 - **UI pipeline**: Separate Vulkan pipeline — orthographic screen-space projection, no depth test, no lighting, alpha blending. Renders after sky pass (on top of everything).
 - **Screen manager**: `ScreenType` enum drives what's visible. Each screen (Title, Playing, Paused, GameOver) has its own update + render. Game world only ticks during `Playing`.
 - **Debug overlay**: F3 toggles. Shows FPS, entity count, draw calls, camera/sun/fog state. Semi-transparent background panel. Independent of camera debug (§).
+
+## Skeletal Animation System
+- **GPU skinning:** Bone palette UBO (96 mat4s) on descriptor set 3. Vertex shader blends 4 bone matrices per vertex using `joint_indices[4]` + `joint_weights[4]`.
+- **SkinnedMeshHandle:** Separate from `MeshHandle` — uses `SkinnedVertex` with 6 vertex attributes (pos, normal, uv, color, joints, weights).
+- **Skeleton:** `Bone` array with parent indices + inverse bind matrices. Loaded from `cgltf_skin`. Max 96 bones per skeleton.
+- **AnimationClip:** Per-bone keyframes (translation, rotation, scale) with timestamps. Loaded from `cgltf_animation`. Supports separate GLB files for clips.
+- **Animation playback:** Binary search keyframes, lerp translation/scale, slerp rotation. Forward kinematics propagates parent→child transforms.
+- **Animator component:** Holds current clip, time, playback state. `animation_system()` advances time, samples clip, uploads bone matrices to UBO each frame.
+- **AnimState machine:** Idle/Walk/Jump/Fall states. Crossfade blending (~150ms) between states by sampling both clips and lerping bone matrices.
+- **Skinned pipeline:** Dedicated vertex shader (`skinned.vert`) + shared fragment shader. Separate pipeline with 4 descriptor set layouts (material + scene + shadow + bone palette). Skinned meshes drawn after unskinned in both shadow and main pass.
+- **Mixamo workflow:** Mixamo FBX → Blender (apply transforms) → export GLB. No FBX support — cgltf handles glTF natively.
 
 ## Renderer Rules
 - **Sort draw list by MaterialHandle** before drawing. Bind pipeline + descriptor set once per material, issue all draw calls for that material. Prevents descriptor set thrashing.
@@ -181,3 +193,4 @@ endif()
 | 16 | Animations & LODs ✅ | Sine animation, distance fog, alpha blending |
 | 17 | Cross-Platform Port | CMake portability, MoltenVK, Windows, CI |
 | 18 | UI & Menu System | Bitmap fonts, HUD, menus, debug overlay |
+| 19 | Skeletal Animation | GPU skinning, glTF skins, animation playback, state machine |
