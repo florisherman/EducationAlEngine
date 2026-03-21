@@ -1,7 +1,9 @@
 #include "world.h"
+#include "animation.h"
 #include "events.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <cstring>
 
 // ── Save Previous Transforms (before physics) ──────────────────────
 void save_prev_transforms(World& world) {
@@ -13,6 +15,7 @@ void save_prev_transforms(World& world) {
 
 // ── Render System ───────────────────────────────────────────────────
 void render_system(World& world, float alpha) {
+    // Unskinned meshes
     for (uint32_t i = 0; i < world.renderers.size(); ++i) {
         Entity entity = world.renderers.entities()[i];
         if (!world.transforms.has(entity)) continue;
@@ -20,10 +23,8 @@ void render_system(World& world, float alpha) {
         const auto& transform     = world.transforms.get(entity);
         const auto& mesh_renderer = world.renderers.data()[i];
 
-        // Interpolate between previous and current position
         glm::vec3 position = glm::mix(transform.prev_position, transform.position, alpha);
 
-        // Parallax: offset position to counteract camera movement
         if (world.parallax_layers.has(entity)) {
             float depth_factor = world.parallax_layers.get(entity).depth_factor;
             glm::vec3 parallax_offset = g.camera_target * (1.0f - depth_factor);
@@ -36,6 +37,24 @@ void render_system(World& world, float alpha) {
             model = glm::rotate(model, transform.rotation_y, glm::vec3(0.0f, 1.0f, 0.0f));
         model = glm::scale(model, transform.scale);
         submit_draw(mesh_renderer.mesh, mesh_renderer.material, model);
+    }
+
+    // Skinned meshes
+    for (uint32_t i = 0; i < world.skinned_renderers.size(); ++i) {
+        Entity entity = world.skinned_renderers.entities()[i];
+        if (!world.transforms.has(entity)) continue;
+
+        const auto& transform = world.transforms.get(entity);
+        auto& skinned_renderer = world.skinned_renderers.data()[i];
+
+        glm::vec3 position = glm::mix(transform.prev_position, transform.position, alpha);
+
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
+        if (transform.rotation_y != 0.0f)
+            model = glm::rotate(model, transform.rotation_y, glm::vec3(0.0f, 1.0f, 0.0f));
+        model = glm::scale(model, transform.scale);
+        submit_skinned_draw(skinned_renderer.mesh, skinned_renderer.material,
+                            model, &skinned_renderer.bone_palette);
     }
 }
 
@@ -243,5 +262,60 @@ void sine_animation_system(World& world, float time) {
 
         float offset = std::sin(time * anim.frequency * 6.2832f + anim.phase) * anim.amplitude;
         transform.position = anim.base_position + anim.axis * offset;
+    }
+}
+
+// ── Animation System (skeletal animation) ────────────────────────────
+void animation_system(World& world, float dt) {
+    for (uint32_t i = 0; i < world.animators.size(); ++i) {
+        Entity entity = world.animators.entities()[i];
+        auto& animator = world.animators.data()[i];
+
+        if (!animator.playing || !animator.skeleton || !animator.clips) continue;
+        if (animator.clips->empty()) continue;
+        if (!world.skinned_renderers.has(entity)) continue;
+
+        // Advance time
+        animator.time += dt * animator.speed;
+
+        uint32_t bone_count = (uint32_t)animator.skeleton->bones.size();
+        std::vector<BoneLocalTransform> local_transforms(bone_count);
+
+        // Sample current clip
+        const AnimationClip& current_clip = (*animator.clips)[animator.current_clip];
+        sample_animation(current_clip, animator.time, local_transforms);
+
+        // Crossfade blending
+        if (animator.prev_clip >= 0 && animator.blend_time < animator.blend_duration) {
+            animator.blend_time += dt;
+            float blend_factor = std::min(animator.blend_time / animator.blend_duration, 1.0f);
+
+            // Sample previous clip
+            std::vector<BoneLocalTransform> prev_transforms(bone_count);
+            const AnimationClip& prev_clip = (*animator.clips)[animator.prev_clip];
+            sample_animation(prev_clip, animator.time, prev_transforms);
+
+            // Lerp between previous and current
+            for (uint32_t b = 0; b < bone_count; ++b) {
+                local_transforms[b].translation = glm::mix(
+                    prev_transforms[b].translation, local_transforms[b].translation, blend_factor);
+                local_transforms[b].rotation = glm::slerp(
+                    prev_transforms[b].rotation, local_transforms[b].rotation, blend_factor);
+                local_transforms[b].scale = glm::mix(
+                    prev_transforms[b].scale, local_transforms[b].scale, blend_factor);
+            }
+
+            // Crossfade complete
+            if (blend_factor >= 1.0f) animator.prev_clip = -1;
+        }
+
+        // Compute final bone matrices
+        std::vector<glm::mat4> bone_matrices;
+        compute_bone_matrices(*animator.skeleton, local_transforms, bone_matrices);
+
+        // Upload to GPU
+        auto& skinned_renderer = world.skinned_renderers.get(entity);
+        auto* mapped = static_cast<glm::mat4*>(skinned_renderer.bone_palette.mapped);
+        std::memcpy(mapped, bone_matrices.data(), bone_count * sizeof(glm::mat4));
     }
 }

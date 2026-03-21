@@ -37,6 +37,16 @@ struct Vertex {
     float color[3];
 };
 
+// ── Skinned Vertex (extends Vertex with bone influence data) ────────
+struct SkinnedVertex {
+    float    pos[3];
+    float    normal[3];
+    float    uv[2];
+    float    color[3];
+    uint16_t joints[4];   // bone indices
+    float    weights[4];  // bone weights (sum to 1.0)
+};
+
 // ── Mesh System ─────────────────────────────────────────────────────
 struct MeshHandle { uint32_t id = UINT32_MAX; };
 
@@ -46,6 +56,27 @@ struct Mesh {
     VkBuffer      idx_buf     = VK_NULL_HANDLE;
     VmaAllocation idx_alloc   = VK_NULL_HANDLE;
     uint32_t      idx_count   = 0;
+};
+
+// ── Skinned Mesh System ─────────────────────────────────────────────
+struct SkinnedMeshHandle { uint32_t id = UINT32_MAX; };
+
+struct SkinnedMesh {
+    VkBuffer      vert_buf    = VK_NULL_HANDLE;
+    VmaAllocation vert_alloc  = VK_NULL_HANDLE;
+    VkBuffer      idx_buf     = VK_NULL_HANDLE;
+    VmaAllocation idx_alloc   = VK_NULL_HANDLE;
+    uint32_t      idx_count   = 0;
+};
+
+// ── Bone Palette (per-instance GPU data for skeletal animation) ─────
+inline constexpr uint32_t MAX_BONES = 96;
+
+struct BonePaletteGPU {
+    VkBuffer        buffer      = VK_NULL_HANDLE;
+    VmaAllocation   allocation  = VK_NULL_HANDLE;
+    void*           mapped      = nullptr;
+    VkDescriptorSet descriptor  = VK_NULL_HANDLE;
 };
 
 // ── Texture System ──────────────────────────────────────────────────
@@ -91,6 +122,13 @@ struct DrawCmd {
     glm::mat4      transform;
 };
 
+struct SkinnedDrawCmd {
+    SkinnedMeshHandle mesh;
+    MaterialHandle    material;
+    glm::mat4         transform;
+    BonePaletteGPU*   bone_palette;  // pointer to per-instance bone data
+};
+
 // ── Engine State ────────────────────────────────────────────────────
 struct Engine {
     GLFWwindow*          window       = nullptr;
@@ -120,10 +158,16 @@ struct Engine {
     VkPipelineLayout     sky_pipe_layout   = VK_NULL_HANDLE;
     VkPipeline           sky_pipeline      = VK_NULL_HANDLE;
 
+    // Skinned pipeline
+    VkPipelineLayout     skinned_pipe_layout   = VK_NULL_HANDLE;
+    VkPipeline           skinned_pipeline      = VK_NULL_HANDLE;
+    VkPipeline           skinned_shadow_pipeline = VK_NULL_HANDLE;
+
     // Descriptors
     VkDescriptorSetLayout material_layout   = VK_NULL_HANDLE;  // set 0: texture sampler
     VkDescriptorSetLayout scene_layout      = VK_NULL_HANDLE;  // set 1: scene UBO
     VkDescriptorSetLayout shadow_layout     = VK_NULL_HANDLE;  // set 2: shadow map sampler
+    VkDescriptorSetLayout bone_layout       = VK_NULL_HANDLE;  // set 3: bone palette UBO
     VkDescriptorPool      descriptor_pool   = VK_NULL_HANDLE;
 
     // Per-frame scene UBO
@@ -134,6 +178,7 @@ struct Engine {
 
     // Meshes
     std::vector<Mesh>     meshes;
+    std::vector<SkinnedMesh> skinned_meshes;
 
     // Textures & Materials
     std::vector<Texture>  textures;
@@ -155,6 +200,10 @@ struct Engine {
 
     // Draw list
     std::vector<DrawCmd> draw_list;
+    std::vector<SkinnedDrawCmd> skinned_draw_list;
+
+    // Default bone palette (identity matrices, for fallback)
+    BonePaletteGPU default_bone_palette;
 
     // Deletion queue (per-frame deferred destruction)
     std::vector<std::vector<std::function<void()>>> deletion_queues;
@@ -207,11 +256,16 @@ void create_pipeline();
 void create_shadow_map();
 MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
                        const uint16_t* indices, uint32_t idx_count);
+SkinnedMeshHandle upload_skinned_mesh(const SkinnedVertex* verts, uint32_t vert_count,
+                                      const uint16_t* indices, uint32_t idx_count);
+BonePaletteGPU create_bone_palette();
 TextureHandle load_texture(const char* path);
 TextureHandle upload_texture(const unsigned char* pixels, uint32_t width, uint32_t height);
 MaterialHandle create_material(TextureHandle diffuse);
 void create_descriptors();
 void submit_draw(MeshHandle mesh, MaterialHandle material, const glm::mat4& transform);
+void submit_skinned_draw(SkinnedMeshHandle mesh, MaterialHandle material,
+                         const glm::mat4& transform, BonePaletteGPU* bone_palette);
 void queue_deletion(std::function<void()> deleter);
 bool key_held(int key);
 void draw_frame();

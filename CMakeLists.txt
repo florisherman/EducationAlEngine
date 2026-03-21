@@ -24,6 +24,7 @@ add_executable(engine
     src/vma_impl.cpp
     src/gltf_loader.cpp
     src/stb_impl.cpp
+    src/animation.cpp
     src/audio.cpp
     src/miniaudio_impl.cpp
     src/settings.cpp
@@ -112,6 +113,13 @@ foreach(TEX ${TILE_TEXTURES})
     get_filename_component(FNAME ${TEX} NAME)
     configure_file(${TEX} ${CMAKE_BINARY_DIR}/tiles/Textures/${FNAME} COPYONLY)
 endforeach()
+# ── Copy character GLBs to build dir ─────────────────────────────
+file(GLOB CHARACTER_GLBS "${CMAKE_SOURCE_DIR}/blender_levels/characters/*.glb")
+foreach(CHAR ${CHARACTER_GLBS})
+    get_filename_component(FNAME ${CHAR} NAME)
+    configure_file(${CHAR} ${CMAKE_BINARY_DIR}/characters/${FNAME} COPYONLY)
+endforeach()
+
 # Create sounds dir for procedurally generated audio
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/sounds)
 # Copy music files to build dir

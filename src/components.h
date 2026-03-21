@@ -2,6 +2,8 @@
 
 #include <glm/glm.hpp>
 #include "engine.h"
+#include "skeleton.h"
+#include "animation.h"
 
 // ── Transform ───────────────────────────────────────────────────────
 struct Transform {
@@ -49,4 +51,56 @@ struct SineAnimation {
 struct TriggerVolume {
     glm::vec3 half_extents = {0.5f, 0.5f, 0.5f};
     bool      occupied     = false;   // was overlapping last frame
+};
+
+// ── Skinned Mesh Renderer ───────────────────────────────────────────
+struct SkinnedMeshRenderer {
+    SkinnedMeshHandle mesh;
+    MaterialHandle    material;
+    BonePaletteGPU    bone_palette;  // per-instance GPU bone data
+};
+
+// ── Animator (drives skeletal animation playback) ───────────────────
+struct Animator {
+    Skeleton*                   skeleton = nullptr;  // shared, not owned
+    std::vector<AnimationClip>* clips    = nullptr;  // shared, not owned
+    int32_t  current_clip  = 0;
+    float    time          = 0.0f;
+    float    speed         = 1.0f;
+    bool     playing       = true;
+
+    // Crossfade state
+    int32_t  prev_clip     = -1;
+    float    blend_time    = 0.0f;
+    float    blend_duration = 0.15f;  // ~150ms crossfade
+
+    // State machine
+    AnimState state = AnimState::Idle;
+    int32_t clip_idle = 0;
+    int32_t clip_walk = -1;
+    int32_t clip_jump = -1;
+    int32_t clip_fall = -1;
+
+    // Set animation state with crossfade
+    void set_state(AnimState new_state) {
+        if (new_state == state) return;
+        state = new_state;
+
+        int32_t target_clip = clip_idle;
+        switch (new_state) {
+            case AnimState::Idle: target_clip = clip_idle; break;
+            case AnimState::Walk: target_clip = clip_walk; break;
+            case AnimState::Jump: target_clip = clip_jump; break;
+            case AnimState::Fall: target_clip = clip_fall; break;
+        }
+
+        // Fall back to idle if clip not assigned
+        if (target_clip < 0) target_clip = clip_idle;
+        if (target_clip == current_clip) return;
+
+        prev_clip = current_clip;
+        current_clip = target_clip;
+        blend_time = 0.0f;
+        time = 0.0f;
+    }
 };

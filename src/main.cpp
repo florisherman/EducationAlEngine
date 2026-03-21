@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "animation.h"
 #include "audio.h"
 #include "geometry.h"
 #include "settings.h"
@@ -667,6 +668,20 @@ struct PlatformerApp : App {
         collision_system(world);
         trigger_system(world, player, events);
         sine_animation_system(world, timer.elapsed);
+        animation_system(world, dt);
+
+        // Update player animation state
+        if (world.animators.has(player)) {
+            auto& animator = world.animators.get(player);
+            if (!player_collider.grounded && player_body.velocity.y > 0.5f)
+                animator.set_state(AnimState::Jump);
+            else if (!player_collider.grounded && player_body.velocity.y < -0.5f)
+                animator.set_state(AnimState::Fall);
+            else if (std::abs(player_body.velocity.x) > 0.1f)
+                animator.set_state(AnimState::Walk);
+            else
+                animator.set_state(AnimState::Idle);
+        }
 
         // Land detection (airborne → grounded transition)
         if (player_collider.grounded && !was_grounded)

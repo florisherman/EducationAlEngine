@@ -226,33 +226,33 @@ Requirements:
 *Replace flag.glb placeholder with animated Mixamo characters. GPU skinning, glTF skin/animation loading, animation state machine.*
 
 ### Sub-phase 19a: GPU Skinning Foundation
-- [ ] [TASK-100] SkinnedVertex struct (pos/normal/uv/color + joint_indices[4] + joint_weights[4]), SkinnedMeshHandle, upload_skinned_mesh()
-- [ ] [TASK-101] Bone palette UBO (96 mat4s) on descriptor set 3. BonePaletteGPU struct (buffer + mapped + descriptor). Default identity descriptor for non-skinned fallback
-- [ ] [TASK-102] skinned.vert + skinned_shadow.vert shaders — read bone palette, blend 4 bone matrices per vertex, transform pos+normal
-- [ ] [TASK-103] Skinned pipeline + skinned shadow pipeline (4 descriptor set layouts, 6 vertex attributes, shared fragment shader)
-- [ ] [TASK-104] SkinnedDrawCmd, skinned_draw_list, submit_skinned_draw(). Draw skinned meshes after unskinned in both shadow and main pass
+- [x] [TASK-100] SkinnedVertex struct (pos/normal/uv/color + joint_indices[4] + joint_weights[4]), SkinnedMeshHandle, upload_skinned_mesh()
+- [x] [TASK-101] Bone palette UBO (96 mat4s) on descriptor set 3. BonePaletteGPU struct (buffer + mapped + descriptor). Default identity descriptor for non-skinned fallback
+- [x] [TASK-102] skinned.vert + skinned_shadow.vert shaders — read bone palette, blend 4 bone matrices per vertex, transform pos+normal
+- [x] [TASK-103] Skinned pipeline + skinned shadow pipeline (4 descriptor set layouts, 6 vertex attributes, shared fragment shader)
+- [x] [TASK-104] SkinnedDrawCmd, skinned_draw_list, submit_skinned_draw(). Draw skinned meshes after unskinned in both shadow and main pass
 
 ### Sub-phase 19b: glTF Skin & Animation Loading
-- [ ] [TASK-105] Parse JOINTS_0 and WEIGHTS_0 vertex attributes from cgltf. Auto-detect skinned mesh → upload as SkinnedMesh
-- [ ] [TASK-106] Parse cgltf_skin — bone hierarchy, inverse bind matrices, parent indices. New Skeleton struct with Bone array
-- [ ] [TASK-107] Parse cgltf_animation — keyframe timestamps, translation/rotation/scale channels. AnimationClip struct
-- [ ] [TASK-108] load_skinned_character() — unified loader returns SkinnedCharacterAsset (mesh + material + skeleton + clips)
+- [x] [TASK-105] Parse JOINTS_0 and WEIGHTS_0 vertex attributes from cgltf. Auto-detect skinned mesh → upload as SkinnedMesh
+- [x] [TASK-106] Parse cgltf_skin — bone hierarchy, inverse bind matrices, parent indices. New Skeleton struct with Bone array
+- [x] [TASK-107] Parse cgltf_animation — keyframe timestamps, translation/rotation/scale channels. AnimationClip struct
+- [x] [TASK-108] load_skinned_character() — unified loader returns SkinnedCharacterAsset (mesh + material + skeleton + clips)
 
 ### Sub-phase 19c: Animation Playback System
-- [ ] [TASK-109] sample_animation() — binary search keyframes, lerp translation/scale, slerp rotation, compose TRS per bone
-- [ ] [TASK-110] compute_bone_matrices() — forward kinematics: propagate parent→child, multiply by inverse bind
-- [ ] [TASK-111] Animator + SkinnedMeshRenderer components, animation_system() — advances time, samples clip, uploads bone matrices to UBO each frame
+- [x] [TASK-109] sample_animation() — binary search keyframes, lerp translation/scale, slerp rotation, compose TRS per bone
+- [x] [TASK-110] compute_bone_matrices() — forward kinematics: propagate parent→child, multiply by inverse bind
+- [x] [TASK-111] Animator + SkinnedMeshRenderer components, animation_system() — advances time, samples clip, uploads bone matrices to UBO each frame
 
 ### Sub-phase 19d: Animation State Machine
-- [ ] [TASK-112] AnimState enum (Idle/Walk/Jump/Fall), set_animation_state(), clip index mapping
-- [ ] [TASK-113] Crossfade blending — sample both clips during transition, lerp bone matrices over ~150ms
-- [ ] [TASK-114] Connect to player controller — grounded+velocity → AnimState. Replace flag.glb player with animated character
+- [x] [TASK-112] AnimState enum (Idle/Walk/Jump/Fall), set_animation_state(), clip index mapping
+- [x] [TASK-113] Crossfade blending — sample both clips during transition, lerp bone matrices over ~150ms
+- [x] [TASK-114] Connect to player controller — grounded+velocity → AnimState. Player swap pending character GLB asset
 
 ### Sub-phase 19e: Mixamo Integration & Polish
-- [ ] [TASK-115] Document Blender workflow (Mixamo FBX → apply transforms → export GLB)
-- [ ] [TASK-116] load_animation_from_glb() — load clips from separate GLB files, match bones by name
-- [ ] [TASK-117] spawn_skinned_character() helper — creates entity with all components wired up
-- [ ] [TASK-118] Polish: animated shadows verify, bind pose fallback, bone count validation, descriptor pool sizing, cleanup on destroy
+- [x] [TASK-115] Document Blender workflow (Mixamo FBX → apply transforms → export GLB) in blueprint.md
+- [x] [TASK-116] load_animation_from_glb() — load clips from separate GLB files, match bones by name
+- [x] [TASK-117] spawn_skinned_character() helper — creates entity with all components wired up
+- [x] [TASK-118] Polish: animated shadows, bind pose fallback (identity default palette), bone count validation, descriptor pool sizing (16 bone palettes), deferred bone palette cleanup on entity destroy
 
 Dependency graph: 100+101+102 → 103 → 104, 105+106+107 → 108, 109+110 → 111 (needs 104+108), 112 → 113 → 114 (needs 111), 115+116 → 117 → 118
 
@@ -285,3 +285,4 @@ Dependency graph: 100+101+102 → 103 → 104, 105+106+107 → 108, 109+110 → 
 - 2026-03-20: Phase 15 complete. TASK-58: Billboard quad mesh + texture loading for background images. TASK-59: Cloud sprite parallax — 4 clouds sliced from sprite sheet, 8 cloud entities at 3 depth layers (far/mid/near) with depth_factors 0.02–0.25. Alpha blending enabled (SRC_ALPHA pipeline) + alpha discard in fragment shader. TASK-60: 25+ static props (trees at 3 Z-depth layers, rocks, flowers, mushrooms, plants). Dark earth ground plane under level. Window upgraded to 2460x1340 windowed. TASK-65 (alpha blending) also completed here.
 - 2026-03-20: Phase 17a+17b complete. macOS Apple Silicon port. TASK-66: Cross-platform CMake (generator expressions, platform detection, framework linking). TASK-67: Compile fixes (discrete GPU preference fallback). TASK-68: MoltenVK instance (portability enumeration + beta extensions). TASK-69: MoltenVK device (portability subset + mutableComparisonSamplers). TASK-70: macOS CMake (Cocoa/IOKit/CoreVideo, arm64). TASK-71: Built and ran on Apple M4 with zero validation errors.
 - 2026-03-21: Phase 18b complete. TASK-81: HUD animations (coin pulse scale 3→4, lives flash white→red, 0.4s ease). Phase 18d complete. TASK-87/88/89: F3 debug overlay (FPS, entities, draw calls, camera, sun, fog, player state), camera debug legend on-screen, removed all std::cout spam from camera_system. TASK-90: Settings system — settings.ini with audio mute, M key toggle, persists across sessions. stop_all_sounds() for instant mute.
+- 2026-03-21: Phase 19 complete (TASK-100 to TASK-118). Full skeletal animation system: GPU skinning pipeline (SkinnedVertex, bone palette UBO set 3, skinned.vert/skinned_shadow.vert), glTF skin/animation parsing (JOINTS_0/WEIGHTS_0, cgltf_skin hierarchy, cgltf_animation keyframes), animation playback (binary search + lerp/slerp, forward kinematics), AnimState machine (Idle/Walk/Jump/Fall with ~150ms crossfade), spawn_skinned_character() helper, load_animation_from_glb() for separate clip files. Player swap pending Mixamo character GLB. Zero validation errors, existing game unchanged.

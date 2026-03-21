@@ -79,7 +79,16 @@ Input → Game Logic → Physics/Collision → Late Update (Camera) → Render 3
 - **Animator component:** Holds current clip, time, playback state. `animation_system()` advances time, samples clip, uploads bone matrices to UBO each frame.
 - **AnimState machine:** Idle/Walk/Jump/Fall states. Crossfade blending (~150ms) between states by sampling both clips and lerping bone matrices.
 - **Skinned pipeline:** Dedicated vertex shader (`skinned.vert`) + shared fragment shader. Separate pipeline with 4 descriptor set layouts (material + scene + shadow + bone palette). Skinned meshes drawn after unskinned in both shadow and main pass.
-- **Mixamo workflow:** Mixamo FBX → Blender (apply transforms) → export GLB. No FBX support — cgltf handles glTF natively.
+- **Mixamo workflow:**
+  1. Download character + animations from Mixamo as FBX (with skin)
+  2. Import FBX into Blender (File → Import → FBX)
+  3. Select armature, Ctrl+A → Apply All Transforms
+  4. File → Export → glTF 2.0 (.glb), ensure "Include: Armatures, Skinned Meshes, Animations" are checked
+  5. For separate animation GLBs: import each FBX, apply transforms, export as individual GLBs
+  6. Place GLBs in `blender_levels/characters/` — CMake copies to `build/characters/`
+  7. Load with `load_skinned_character("characters/my-char.glb")`
+  8. Load extra animations with `load_animation_from_glb("characters/my-anim.glb", skeleton)`
+  - No FBX support in engine — cgltf handles glTF natively
 
 ## Renderer Rules
 - **Sort draw list by MaterialHandle** before drawing. Bind pipeline + descriptor set once per material, issue all draw calls for that material. Prevents descriptor set thrashing.

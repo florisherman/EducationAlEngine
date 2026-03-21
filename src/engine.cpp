@@ -461,6 +461,78 @@ MeshHandle upload_mesh(const Vertex* verts, uint32_t vert_count,
     return handle;
 }
 
+// ── Skinned Mesh Upload ─────────────────────────────────────────────
+SkinnedMeshHandle upload_skinned_mesh(const SkinnedVertex* verts, uint32_t vert_count,
+                                      const uint16_t* indices, uint32_t idx_count) {
+    SkinnedMesh mesh;
+    mesh.idx_count = idx_count;
+    create_device_buffer(vert_count * sizeof(SkinnedVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                         mesh.vert_buf, mesh.vert_alloc, verts);
+    create_device_buffer(idx_count * sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                         mesh.idx_buf, mesh.idx_alloc, indices);
+
+    SkinnedMeshHandle handle;
+    handle.id = (uint32_t)g.skinned_meshes.size();
+    g.skinned_meshes.push_back(mesh);
+    return handle;
+}
+
+// ── Bone Palette Creation ───────────────────────────────────────────
+BonePaletteGPU create_bone_palette() {
+    BonePaletteGPU palette;
+
+    VkBufferCreateInfo buffer_info{};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size  = sizeof(glm::mat4) * MAX_BONES;
+    buffer_info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+
+    VmaAllocationCreateInfo alloc_info{};
+    alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+    alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                       VMA_ALLOCATION_CREATE_MAPPED_BIT;
+
+    VmaAllocationInfo mapped_info;
+    VK_CHECK(vmaCreateBuffer(g.allocator, &buffer_info, &alloc_info,
+                             &palette.buffer, &palette.allocation, &mapped_info));
+    palette.mapped = mapped_info.pMappedData;
+
+    // Initialize to identity matrices
+    auto* matrices = static_cast<glm::mat4*>(palette.mapped);
+    for (uint32_t i = 0; i < MAX_BONES; ++i)
+        matrices[i] = glm::mat4(1.0f);
+
+    // Allocate descriptor set
+    VkDescriptorSetAllocateInfo desc_alloc_info{};
+    desc_alloc_info.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    desc_alloc_info.descriptorPool     = g.descriptor_pool;
+    desc_alloc_info.descriptorSetCount = 1;
+    desc_alloc_info.pSetLayouts        = &g.bone_layout;
+    VK_CHECK(vkAllocateDescriptorSets(g.device, &desc_alloc_info, &palette.descriptor));
+
+    // Point descriptor at buffer
+    VkDescriptorBufferInfo desc_buffer_info{};
+    desc_buffer_info.buffer = palette.buffer;
+    desc_buffer_info.offset = 0;
+    desc_buffer_info.range  = sizeof(glm::mat4) * MAX_BONES;
+
+    VkWriteDescriptorSet write{};
+    write.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet          = palette.descriptor;
+    write.dstBinding      = 0;
+    write.descriptorCount = 1;
+    write.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    write.pBufferInfo     = &desc_buffer_info;
+    vkUpdateDescriptorSets(g.device, 1, &write, 0, nullptr);
+
+    return palette;
+}
+
+// ── Skinned Draw Submission ─────────────────────────────────────────
+void submit_skinned_draw(SkinnedMeshHandle mesh, MaterialHandle material,
+                         const glm::mat4& transform, BonePaletteGPU* bone_palette) {
+    g.skinned_draw_list.push_back({mesh, material, transform, bone_palette});
+}
+
 // ── Descriptor Set Layout & Pool ────────────────────────────────────
 void create_descriptors() {
     // Set 0: material (combined image sampler)
@@ -502,16 +574,29 @@ void create_descriptors() {
     shadow_layout_info.pBindings    = &shadow_binding;
     VK_CHECK(vkCreateDescriptorSetLayout(g.device, &shadow_layout_info, nullptr, &g.shadow_layout));
 
-    // Pool: 64 material samplers + per-frame UBOs + 1 shadow sampler
+    // Set 3: bone palette UBO (for skinned meshes)
+    VkDescriptorSetLayoutBinding bone_binding{};
+    bone_binding.binding         = 0;
+    bone_binding.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    bone_binding.descriptorCount = 1;
+    bone_binding.stageFlags      = VK_SHADER_STAGE_VERTEX_BIT;
+
+    VkDescriptorSetLayoutCreateInfo bone_layout_info{};
+    bone_layout_info.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    bone_layout_info.bindingCount = 1;
+    bone_layout_info.pBindings    = &bone_binding;
+    VK_CHECK(vkCreateDescriptorSetLayout(g.device, &bone_layout_info, nullptr, &g.bone_layout));
+
+    // Pool: 64 material samplers + per-frame UBOs + 1 shadow sampler + bone palettes
     uint32_t frame_count = (uint32_t)g.sc_images.size();
     VkDescriptorPoolSize pool_sizes[] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 65},  // 64 materials + 1 shadow
-        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frame_count},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 65},             // 64 materials + 1 shadow
+        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frame_count + 16u},      // scene UBOs + bone palettes
     };
 
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets       = 65 + frame_count;
+    pool_info.maxSets       = 65 + frame_count + 16;  // materials + scene + shadow + bone palettes
     pool_info.poolSizeCount = 2;
     pool_info.pPoolSizes    = pool_sizes;
     VK_CHECK(vkCreateDescriptorPool(g.device, &pool_info, nullptr, &g.descriptor_pool));
@@ -752,14 +837,24 @@ void cleanup() {
         vmaDestroyBuffer(g.allocator, mesh.idx_buf, mesh.idx_alloc);
         vmaDestroyBuffer(g.allocator, mesh.vert_buf, mesh.vert_alloc);
     }
+    for (auto& mesh : g.skinned_meshes) {
+        vmaDestroyBuffer(g.allocator, mesh.idx_buf, mesh.idx_alloc);
+        vmaDestroyBuffer(g.allocator, mesh.vert_buf, mesh.vert_alloc);
+    }
+    if (g.default_bone_palette.buffer)
+        vmaDestroyBuffer(g.allocator, g.default_bone_palette.buffer, g.default_bone_palette.allocation);
     for (uint32_t i = 0; i < g.scene_ubos.size(); ++i)
         vmaDestroyBuffer(g.allocator, g.scene_ubos[i], g.scene_ubo_allocs[i]);
     vkDestroyDescriptorPool(g.device, g.descriptor_pool, nullptr);
+    vkDestroyDescriptorSetLayout(g.device, g.bone_layout, nullptr);
     vkDestroyDescriptorSetLayout(g.device, g.shadow_layout, nullptr);
     vkDestroyDescriptorSetLayout(g.device, g.scene_layout, nullptr);
     vkDestroyDescriptorSetLayout(g.device, g.material_layout, nullptr);
     vkDestroyPipeline(g.device, g.sky_pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.sky_pipe_layout, nullptr);
+    vkDestroyPipeline(g.device, g.skinned_shadow_pipeline, nullptr);
+    vkDestroyPipeline(g.device, g.skinned_pipeline, nullptr);
+    vkDestroyPipelineLayout(g.device, g.skinned_pipe_layout, nullptr);
     vkDestroyPipeline(g.device, g.shadow_pipeline, nullptr);
     vkDestroyPipeline(g.device, g.pipeline, nullptr);
     vkDestroyPipelineLayout(g.device, g.pipe_layout, nullptr);
@@ -795,6 +890,7 @@ void engine_run(App& app) {
     create_descriptors();
     create_shadow_map();
     create_pipeline();
+    g.default_bone_palette = create_bone_palette();
     create_default_texture();
     init_ui();
     load_settings();

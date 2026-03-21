@@ -1,6 +1,7 @@
 #pragma once
 
 #include "world.h"
+#include "skeleton.h"
 #include <glm/glm.hpp>
 #include <vector>
 
@@ -23,3 +24,14 @@ void load_glb_tile(const char* path, World& world, glm::vec3 position, bool is_s
 // Load mesh + material from a .glb file (cached). Returns {mesh, material}.
 struct TileAsset { MeshHandle mesh; MaterialHandle material; };
 TileAsset load_glb_asset(const char* path);
+
+// Load a skinned character from a .glb file (mesh + skeleton + animations).
+SkinnedCharacterAsset load_skinned_character(const char* path);
+
+// Load animation clips from a separate .glb file, matching bones by name.
+std::vector<AnimationClip> load_animation_from_glb(const char* path, const Skeleton& skeleton);
+
+// Spawn a skinned character entity with Transform + SkinnedMeshRenderer + Animator.
+// Returns the entity. Caller should add RigidBody/BoxCollider as needed.
+Entity spawn_skinned_character(World& world, SkinnedCharacterAsset& asset,
+                               glm::vec3 position, glm::vec3 scale = glm::vec3(1.0f));

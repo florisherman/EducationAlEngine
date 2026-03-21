@@ -2,12 +2,14 @@
 #include "../third_party/cgltf.h"
 #include "../third_party/stb_image.h"
 #include "gltf_loader.h"
+#include "skeleton.h"
 #include "engine.h"
 #include <cstring>
 #include <string>
 #include <vector>
 #include <unordered_map>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <cmath> // For cheap noise functions
 
@@ -540,4 +542,409 @@ TileAsset load_glb_asset(const char* path) {
     }
 
     return {tile_mesh_cache[path_str], tile_material_cache[path_str]};
+}
+
+// ── Skinned Mesh Loading (JOINTS_0 + WEIGHTS_0) ─────────────────────
+static SkinnedMeshHandle load_skinned_mesh_from_primitive(
+        const cgltf_primitive& primitive, glm::vec3 color) {
+    // Find attribute accessors
+    const cgltf_accessor* position_accessor = nullptr;
+    const cgltf_accessor* normal_accessor   = nullptr;
+    const cgltf_accessor* uv_accessor       = nullptr;
+    const cgltf_accessor* joints_accessor   = nullptr;
+    const cgltf_accessor* weights_accessor  = nullptr;
+
+    for (cgltf_size i = 0; i < primitive.attributes_count; ++i) {
+        switch (primitive.attributes[i].type) {
+            case cgltf_attribute_type_position: position_accessor = primitive.attributes[i].data; break;
+            case cgltf_attribute_type_normal:   normal_accessor   = primitive.attributes[i].data; break;
+            case cgltf_attribute_type_texcoord: uv_accessor       = primitive.attributes[i].data; break;
+            case cgltf_attribute_type_joints:   joints_accessor   = primitive.attributes[i].data; break;
+            case cgltf_attribute_type_weights:  weights_accessor  = primitive.attributes[i].data; break;
+            default: break;
+        }
+    }
+    if (!position_accessor) die("Skinned mesh has no position attribute");
+    if (!joints_accessor || !weights_accessor) die("Skinned mesh missing JOINTS_0 or WEIGHTS_0");
+
+    // Read vertex data
+    std::vector<SkinnedVertex> vertices(position_accessor->count);
+    for (cgltf_size i = 0; i < position_accessor->count; ++i) {
+        auto& vertex = vertices[i];
+        cgltf_accessor_read_float(position_accessor, i, vertex.pos, 3);
+
+        if (normal_accessor) {
+            cgltf_accessor_read_float(normal_accessor, i, vertex.normal, 3);
+        } else {
+            vertex.normal[0] = 0.0f; vertex.normal[1] = 1.0f; vertex.normal[2] = 0.0f;
+        }
+
+        if (uv_accessor)
+            cgltf_accessor_read_float(uv_accessor, i, vertex.uv, 2);
+        else
+            std::memset(vertex.uv, 0, sizeof(float) * 2);
+
+        vertex.color[0] = color.x;
+        vertex.color[1] = color.y;
+        vertex.color[2] = color.z;
+
+        // Read joint indices (cgltf gives uint, we store uint16)
+        cgltf_uint joint_values[4] = {0, 0, 0, 0};
+        cgltf_accessor_read_uint(joints_accessor, i, joint_values, 4);
+        for (int j = 0; j < 4; ++j)
+            vertex.joints[j] = (uint16_t)joint_values[j];
+
+        // Read weights
+        cgltf_accessor_read_float(weights_accessor, i, vertex.weights, 4);
+    }
+
+    // Read indices
+    std::vector<uint16_t> indices;
+    if (primitive.indices) {
+        indices.resize(primitive.indices->count);
+        for (cgltf_size i = 0; i < primitive.indices->count; ++i)
+            indices[i] = (uint16_t)cgltf_accessor_read_index(primitive.indices, i);
+    } else {
+        indices.resize(position_accessor->count);
+        for (uint16_t i = 0; i < (uint16_t)position_accessor->count; ++i)
+            indices[i] = i;
+    }
+
+    return upload_skinned_mesh(vertices.data(), (uint32_t)vertices.size(),
+                               indices.data(), (uint32_t)indices.size());
+}
+
+// ── Check if a primitive has skinning attributes ────────────────────
+static bool primitive_is_skinned(const cgltf_primitive& primitive) {
+    for (cgltf_size i = 0; i < primitive.attributes_count; ++i)
+        if (primitive.attributes[i].type == cgltf_attribute_type_joints)
+            return true;
+    return false;
+}
+
+// ── Parse Skeleton from cgltf_skin ──────────────────────────────────
+static Skeleton parse_skeleton(const cgltf_skin* skin, [[maybe_unused]] const cgltf_data* data) {
+    Skeleton skeleton;
+    skeleton.bones.resize(skin->joints_count);
+
+    for (cgltf_size i = 0; i < skin->joints_count; ++i) {
+        const cgltf_node* joint_node = skin->joints[i];
+        skeleton.bones[i].name = joint_node->name ? joint_node->name : "";
+
+        // Find parent index within the skin's joint list
+        skeleton.bones[i].parent_index = -1;
+        if (joint_node->parent) {
+            for (cgltf_size j = 0; j < skin->joints_count; ++j) {
+                if (skin->joints[j] == joint_node->parent) {
+                    skeleton.bones[i].parent_index = (int32_t)j;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Read inverse bind matrices
+    if (skin->inverse_bind_matrices) {
+        for (cgltf_size i = 0; i < skin->joints_count; ++i) {
+            float matrix[16];
+            cgltf_accessor_read_float(skin->inverse_bind_matrices, i, matrix, 16);
+            // cgltf gives column-major, glm::mat4 is also column-major
+            std::memcpy(&skeleton.bones[i].inverse_bind, matrix, sizeof(float) * 16);
+        }
+    }
+
+    std::cout << "  Skeleton: " << skeleton.bones.size() << " bones\n";
+    for (const auto& bone : skeleton.bones)
+        std::cout << "    " << bone.name << " (parent: " << bone.parent_index << ")\n";
+
+    return skeleton;
+}
+
+// ── Parse Animation Clips from cgltf ────────────────────────────────
+static std::vector<AnimationClip> parse_animations(
+        const cgltf_data* data, const cgltf_skin* skin) {
+    std::vector<AnimationClip> clips;
+
+    for (cgltf_size anim_idx = 0; anim_idx < data->animations_count; ++anim_idx) {
+        const cgltf_animation& anim = data->animations[anim_idx];
+        AnimationClip clip;
+        clip.name = anim.name ? anim.name : "unnamed";
+        clip.duration = 0.0f;
+
+        // Build channels per bone
+        std::unordered_map<int32_t, size_t> bone_to_channel;
+
+        for (cgltf_size ch = 0; ch < anim.channels_count; ++ch) {
+            const cgltf_animation_channel& channel = anim.channels[ch];
+            const cgltf_animation_sampler& sampler = *channel.sampler;
+            if (!channel.target_node) continue;
+
+            // Find this node's index in the skin's joint list
+            int32_t bone_index = -1;
+            for (cgltf_size j = 0; j < skin->joints_count; ++j) {
+                if (skin->joints[j] == channel.target_node) {
+                    bone_index = (int32_t)j;
+                    break;
+                }
+            }
+            if (bone_index < 0) continue;  // not a bone we care about
+
+            // Get or create channel
+            if (bone_to_channel.find(bone_index) == bone_to_channel.end()) {
+                bone_to_channel[bone_index] = clip.channels.size();
+                BoneChannel bone_channel;
+                bone_channel.bone_index = bone_index;
+                clip.channels.push_back(bone_channel);
+            }
+            BoneChannel& bone_channel = clip.channels[bone_to_channel[bone_index]];
+
+            // Read timestamps
+            cgltf_size keyframe_count = sampler.input->count;
+            std::vector<float> timestamps(keyframe_count);
+            for (cgltf_size k = 0; k < keyframe_count; ++k)
+                cgltf_accessor_read_float(sampler.input, k, &timestamps[k], 1);
+
+            // Track max time for clip duration
+            if (keyframe_count > 0 && timestamps.back() > clip.duration)
+                clip.duration = timestamps.back();
+
+            // Read values based on channel type
+            switch (channel.target_path) {
+                case cgltf_animation_path_type_translation:
+                    bone_channel.translations.resize(keyframe_count);
+                    for (cgltf_size k = 0; k < keyframe_count; ++k) {
+                        bone_channel.translations[k].time = timestamps[k];
+                        cgltf_accessor_read_float(sampler.output, k,
+                            &bone_channel.translations[k].value.x, 3);
+                    }
+                    break;
+
+                case cgltf_animation_path_type_rotation:
+                    bone_channel.rotations.resize(keyframe_count);
+                    for (cgltf_size k = 0; k < keyframe_count; ++k) {
+                        bone_channel.rotations[k].time = timestamps[k];
+                        float quat[4];
+                        cgltf_accessor_read_float(sampler.output, k, quat, 4);
+                        // glTF quaternion order: x, y, z, w → glm constructor: w, x, y, z
+                        bone_channel.rotations[k].value = glm::quat(quat[3], quat[0], quat[1], quat[2]);
+                    }
+                    break;
+
+                case cgltf_animation_path_type_scale:
+                    bone_channel.scales.resize(keyframe_count);
+                    for (cgltf_size k = 0; k < keyframe_count; ++k) {
+                        bone_channel.scales[k].time = timestamps[k];
+                        cgltf_accessor_read_float(sampler.output, k,
+                            &bone_channel.scales[k].value.x, 3);
+                    }
+                    break;
+
+                default: break;
+            }
+        }
+
+        std::cout << "  Animation: \"" << clip.name << "\" (" << clip.duration
+                  << "s, " << clip.channels.size() << " channels)\n";
+        clips.push_back(std::move(clip));
+    }
+
+    return clips;
+}
+
+// ── Load Skinned Character (mesh + skeleton + animations) ───────────
+SkinnedCharacterAsset load_skinned_character(const char* path) {
+    cgltf_options options{};
+    cgltf_data* data = nullptr;
+    cgltf_result result = cgltf_parse_file(&options, path, &data);
+    if (result != cgltf_result_success) die("Failed to parse skinned character glTF");
+
+    result = cgltf_load_buffers(&options, data, path);
+    if (result != cgltf_result_success) { cgltf_free(data); die("Failed to load skinned character buffers"); }
+
+    std::cout << "Loading skinned character: " << path << "\n";
+
+    SkinnedCharacterAsset asset;
+
+    // Find skin
+    if (data->skins_count == 0) { cgltf_free(data); die("No skin found in skinned character"); }
+    const cgltf_skin* skin = &data->skins[0];
+
+    // Parse skeleton (TASK-106)
+    asset.skeleton = parse_skeleton(skin, data);
+    if (asset.skeleton.bones.size() > MAX_BONES)
+        die("Skeleton exceeds MAX_BONES limit");
+
+    // Parse animations (TASK-107)
+    asset.clips = parse_animations(data, skin);
+
+    // Find first skinned mesh node and load it (TASK-105)
+    bool mesh_found = false;
+    for (cgltf_size i = 0; i < data->nodes_count && !mesh_found; ++i) {
+        const cgltf_node& node = data->nodes[i];
+        if (!node.mesh || !node.skin) continue;
+
+        for (cgltf_size p = 0; p < node.mesh->primitives_count && !mesh_found; ++p) {
+            const cgltf_primitive& primitive = node.mesh->primitives[p];
+            if (!primitive_is_skinned(primitive)) continue;
+
+            // Resolve material
+            MaterialHandle material = {UINT32_MAX};
+            if (primitive.material) {
+                const cgltf_material* mat = primitive.material;
+                if (mat->has_pbr_metallic_roughness &&
+                    mat->pbr_metallic_roughness.base_color_texture.texture &&
+                    mat->pbr_metallic_roughness.base_color_texture.texture->image) {
+                    TextureHandle tex = load_gltf_image(
+                        mat->pbr_metallic_roughness.base_color_texture.texture->image, path);
+                    if (tex.id != UINT32_MAX)
+                        material = create_material(tex);
+                }
+            }
+            if (material.id == UINT32_MAX) material = g.default_material;
+
+            bool has_texture = (material.id != g.default_material.id);
+            glm::vec3 color = has_texture ? glm::vec3(1.0f) : glm::vec3(0.7f);
+
+            asset.mesh = load_skinned_mesh_from_primitive(primitive, color);
+            asset.material = material;
+            mesh_found = true;
+
+            // Count vertices for logging
+            uint32_t vert_count = 0;
+            for (cgltf_size a = 0; a < primitive.attributes_count; ++a)
+                if (primitive.attributes[a].type == cgltf_attribute_type_position)
+                    { vert_count = (uint32_t)primitive.attributes[a].data->count; break; }
+            std::cout << "  Loaded skinned mesh: " << vert_count << " vertices\n";
+        }
+    }
+
+    if (!mesh_found) { cgltf_free(data); die("No skinned mesh found in character file"); }
+
+    cgltf_free(data);
+    return asset;
+}
+
+// ── Spawn Skinned Character Entity ──────────────────────────────────
+Entity spawn_skinned_character(World& world, SkinnedCharacterAsset& asset,
+                               glm::vec3 position, glm::vec3 scale) {
+    Entity entity = world.entities.create();
+
+    world.transforms.add(entity, {position, position, scale});
+
+    // Create a per-instance bone palette
+    BonePaletteGPU bone_palette = create_bone_palette();
+    world.skinned_renderers.add(entity, {asset.mesh, asset.material, bone_palette});
+
+    Animator animator;
+    animator.skeleton = &asset.skeleton;
+    animator.clips = &asset.clips;
+    animator.current_clip = 0;
+    animator.playing = true;
+    world.animators.add(entity, animator);
+
+    return entity;
+}
+
+// ── Load Animation from Separate GLB ────────────────────────────────
+std::vector<AnimationClip> load_animation_from_glb(const char* path, const Skeleton& skeleton) {
+    cgltf_options options{};
+    cgltf_data* data = nullptr;
+    cgltf_result result = cgltf_parse_file(&options, path, &data);
+    if (result != cgltf_result_success) die("Failed to parse animation glTF");
+
+    result = cgltf_load_buffers(&options, data, path);
+    if (result != cgltf_result_success) { cgltf_free(data); die("Failed to load animation buffers"); }
+
+    std::cout << "Loading animations from: " << path << "\n";
+
+    std::vector<AnimationClip> clips;
+
+    // We need to map animation target nodes to our skeleton bones by name
+    if (data->skins_count == 0 || data->animations_count == 0) {
+        cgltf_free(data);
+        return clips;
+    }
+
+    const cgltf_skin* skin = &data->skins[0];
+
+    // Build node → skeleton bone index mapping (by name)
+    std::unordered_map<const cgltf_node*, int32_t> node_to_bone;
+    for (cgltf_size i = 0; i < skin->joints_count; ++i) {
+        const char* joint_name = skin->joints[i]->name;
+        if (!joint_name) continue;
+        int32_t bone_index = skeleton.find_bone(joint_name);
+        if (bone_index >= 0)
+            node_to_bone[skin->joints[i]] = bone_index;
+    }
+
+    for (cgltf_size anim_idx = 0; anim_idx < data->animations_count; ++anim_idx) {
+        const cgltf_animation& anim = data->animations[anim_idx];
+        AnimationClip clip;
+        clip.name = anim.name ? anim.name : "unnamed";
+        clip.duration = 0.0f;
+
+        std::unordered_map<int32_t, size_t> bone_to_channel;
+
+        for (cgltf_size ch = 0; ch < anim.channels_count; ++ch) {
+            const cgltf_animation_channel& channel = anim.channels[ch];
+            const cgltf_animation_sampler& sampler = *channel.sampler;
+            if (!channel.target_node) continue;
+
+            auto it = node_to_bone.find(channel.target_node);
+            if (it == node_to_bone.end()) continue;
+            int32_t bone_index = it->second;
+
+            if (bone_to_channel.find(bone_index) == bone_to_channel.end()) {
+                bone_to_channel[bone_index] = clip.channels.size();
+                BoneChannel bone_channel;
+                bone_channel.bone_index = bone_index;
+                clip.channels.push_back(bone_channel);
+            }
+            BoneChannel& bone_channel = clip.channels[bone_to_channel[bone_index]];
+
+            cgltf_size keyframe_count = sampler.input->count;
+            std::vector<float> timestamps(keyframe_count);
+            for (cgltf_size k = 0; k < keyframe_count; ++k)
+                cgltf_accessor_read_float(sampler.input, k, &timestamps[k], 1);
+
+            if (keyframe_count > 0 && timestamps.back() > clip.duration)
+                clip.duration = timestamps.back();
+
+            switch (channel.target_path) {
+                case cgltf_animation_path_type_translation:
+                    bone_channel.translations.resize(keyframe_count);
+                    for (cgltf_size k = 0; k < keyframe_count; ++k) {
+                        bone_channel.translations[k].time = timestamps[k];
+                        cgltf_accessor_read_float(sampler.output, k,
+                            &bone_channel.translations[k].value.x, 3);
+                    }
+                    break;
+                case cgltf_animation_path_type_rotation:
+                    bone_channel.rotations.resize(keyframe_count);
+                    for (cgltf_size k = 0; k < keyframe_count; ++k) {
+                        bone_channel.rotations[k].time = timestamps[k];
+                        float quat[4];
+                        cgltf_accessor_read_float(sampler.output, k, quat, 4);
+                        bone_channel.rotations[k].value = glm::quat(quat[3], quat[0], quat[1], quat[2]);
+                    }
+                    break;
+                case cgltf_animation_path_type_scale:
+                    bone_channel.scales.resize(keyframe_count);
+                    for (cgltf_size k = 0; k < keyframe_count; ++k) {
+                        bone_channel.scales[k].time = timestamps[k];
+                        cgltf_accessor_read_float(sampler.output, k,
+                            &bone_channel.scales[k].value.x, 3);
+                    }
+                    break;
+                default: break;
+            }
+        }
+
+        std::cout << "  Animation: \"" << clip.name << "\" (" << clip.duration
+                  << "s, " << clip.channels.size() << " channels)\n";
+        clips.push_back(std::move(clip));
+    }
+
+    cgltf_free(data);
+    return clips;
 }

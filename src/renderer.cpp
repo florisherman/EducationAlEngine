@@ -273,6 +273,105 @@ void create_pipeline() {
     vkDestroyShaderModule(g.device, shadow_vertex, nullptr);
     vkDestroyShaderModule(g.device, vertex_shader, nullptr);
     vkDestroyShaderModule(g.device, fragment_shader, nullptr);
+
+    // ── Skinned pipelines ────────────────────────────────────────────
+    VkShaderModule skinned_vert        = create_shader("shaders/skinned.vert.spv");
+    VkShaderModule skinned_shadow_vert = create_shader("shaders/skinned_shadow.vert.spv");
+    // Reuse the same fragment shader for skinned meshes
+    VkShaderModule skinned_frag        = create_shader("shaders/triangle.frag.spv");
+
+    // Skinned pipeline layout: 4 descriptor sets (material + scene + shadow + bones)
+    VkDescriptorSetLayout skinned_set_layouts[] = {
+        g.material_layout, g.scene_layout, g.shadow_layout, g.bone_layout
+    };
+
+    VkPushConstantRange skinned_push_range{};
+    skinned_push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    skinned_push_range.offset     = 0;
+    skinned_push_range.size       = sizeof(PushConstants);
+
+    VkPipelineLayoutCreateInfo skinned_layout_info{};
+    skinned_layout_info.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    skinned_layout_info.setLayoutCount         = 4;
+    skinned_layout_info.pSetLayouts            = skinned_set_layouts;
+    skinned_layout_info.pushConstantRangeCount = 1;
+    skinned_layout_info.pPushConstantRanges    = &skinned_push_range;
+    VK_CHECK(vkCreatePipelineLayout(g.device, &skinned_layout_info, nullptr, &g.skinned_pipe_layout));
+
+    // Vertex input for SkinnedVertex (6 attributes)
+    VkVertexInputBindingDescription skinned_binding{};
+    skinned_binding.binding   = 0;
+    skinned_binding.stride    = sizeof(SkinnedVertex);
+    skinned_binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+    VkVertexInputAttributeDescription skinned_attrs[6]{};
+    skinned_attrs[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT,    offsetof(SkinnedVertex, pos)};
+    skinned_attrs[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT,    offsetof(SkinnedVertex, normal)};
+    skinned_attrs[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT,       offsetof(SkinnedVertex, uv)};
+    skinned_attrs[3] = {3, 0, VK_FORMAT_R32G32B32_SFLOAT,    offsetof(SkinnedVertex, color)};
+    skinned_attrs[4] = {4, 0, VK_FORMAT_R16G16B16A16_UINT,   offsetof(SkinnedVertex, joints)};
+    skinned_attrs[5] = {5, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SkinnedVertex, weights)};
+
+    VkPipelineVertexInputStateCreateInfo skinned_vertex_input{};
+    skinned_vertex_input.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    skinned_vertex_input.vertexBindingDescriptionCount   = 1;
+    skinned_vertex_input.pVertexBindingDescriptions      = &skinned_binding;
+    skinned_vertex_input.vertexAttributeDescriptionCount = 6;
+    skinned_vertex_input.pVertexAttributeDescriptions    = skinned_attrs;
+
+    // ── Skinned main pipeline ────────────────────────────────────────
+    VkPipelineShaderStageCreateInfo skinned_stages[2]{};
+    skinned_stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    skinned_stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
+    skinned_stages[0].module = skinned_vert;
+    skinned_stages[0].pName  = "main";
+    skinned_stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    skinned_stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
+    skinned_stages[1].module = skinned_frag;
+    skinned_stages[1].pName  = "main";
+
+    VkGraphicsPipelineCreateInfo skinned_pipeline_info{};
+    skinned_pipeline_info.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    skinned_pipeline_info.pNext               = &dynamic_rendering;
+    skinned_pipeline_info.stageCount          = 2;
+    skinned_pipeline_info.pStages             = skinned_stages;
+    skinned_pipeline_info.pVertexInputState   = &skinned_vertex_input;
+    skinned_pipeline_info.pInputAssemblyState = &input_assembly;
+    skinned_pipeline_info.pViewportState      = &viewport_state;
+    skinned_pipeline_info.pRasterizationState = &rasterization;
+    skinned_pipeline_info.pMultisampleState   = &multisample;
+    skinned_pipeline_info.pDepthStencilState  = &depth_stencil;
+    skinned_pipeline_info.pColorBlendState    = &color_blend;
+    skinned_pipeline_info.layout              = g.skinned_pipe_layout;
+
+    VK_CHECK(vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &skinned_pipeline_info, nullptr, &g.skinned_pipeline));
+
+    // ── Skinned shadow pipeline ──────────────────────────────────────
+    VkPipelineShaderStageCreateInfo skinned_shadow_stage{};
+    skinned_shadow_stage.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    skinned_shadow_stage.stage  = VK_SHADER_STAGE_VERTEX_BIT;
+    skinned_shadow_stage.module = skinned_shadow_vert;
+    skinned_shadow_stage.pName  = "main";
+
+    VkGraphicsPipelineCreateInfo skinned_shadow_info{};
+    skinned_shadow_info.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    skinned_shadow_info.pNext               = &shadow_rendering;
+    skinned_shadow_info.stageCount          = 1;
+    skinned_shadow_info.pStages             = &skinned_shadow_stage;
+    skinned_shadow_info.pVertexInputState   = &skinned_vertex_input;
+    skinned_shadow_info.pInputAssemblyState = &input_assembly;
+    skinned_shadow_info.pViewportState      = &shadow_vp_state;
+    skinned_shadow_info.pRasterizationState = &shadow_rasterization;
+    skinned_shadow_info.pMultisampleState   = &multisample;
+    skinned_shadow_info.pDepthStencilState  = &depth_stencil;
+    skinned_shadow_info.pColorBlendState    = &shadow_color_blend;
+    skinned_shadow_info.layout              = g.skinned_pipe_layout;
+
+    VK_CHECK(vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &skinned_shadow_info, nullptr, &g.skinned_shadow_pipeline));
+
+    vkDestroyShaderModule(g.device, skinned_shadow_vert, nullptr);
+    vkDestroyShaderModule(g.device, skinned_vert, nullptr);
+    vkDestroyShaderModule(g.device, skinned_frag, nullptr);
 }
 
 // ── Image Layout Transition ─────────────────────────────────────────
@@ -307,6 +406,20 @@ static void draw_mesh(VkCommandBuffer command_buffer, const glm::mat4& mvp,
     push_constants.mvp   = mvp;
     push_constants.model = model;
     vkCmdPushConstants(command_buffer, g.pipe_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push_constants), &push_constants);
+    VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(command_buffer, 0, 1, &mesh.vert_buf, &offset);
+    vkCmdBindIndexBuffer(command_buffer, mesh.idx_buf, 0, VK_INDEX_TYPE_UINT16);
+    vkCmdDrawIndexed(command_buffer, mesh.idx_count, 1, 0, 0, 0);
+}
+
+// ── Draw a skinned mesh (push constants + bone palette) ─────────────
+static void draw_skinned_mesh(VkCommandBuffer command_buffer, const glm::mat4& mvp,
+                               const glm::mat4& model, SkinnedMeshHandle handle) {
+    const SkinnedMesh& mesh = g.skinned_meshes[handle.id];
+    PushConstants push_constants{};
+    push_constants.mvp   = mvp;
+    push_constants.model = model;
+    vkCmdPushConstants(command_buffer, g.skinned_pipe_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push_constants), &push_constants);
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(command_buffer, 0, 1, &mesh.vert_buf, &offset);
     vkCmdBindIndexBuffer(command_buffer, mesh.idx_buf, 0, VK_INDEX_TYPE_UINT16);
@@ -401,6 +514,18 @@ void draw_frame() {
                   draw_command.transform, draw_command.mesh);
     }
 
+    // Draw skinned meshes in shadow pass
+    if (!g.skinned_draw_list.empty()) {
+        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, g.skinned_shadow_pipeline);
+        for (const auto& draw_command : g.skinned_draw_list) {
+            BonePaletteGPU* palette = draw_command.bone_palette ? draw_command.bone_palette : &g.default_bone_palette;
+            vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    g.skinned_pipe_layout, 3, 1, &palette->descriptor, 0, nullptr);
+            draw_skinned_mesh(command_buffer, light_vp * draw_command.transform,
+                              draw_command.transform, draw_command.mesh);
+        }
+    }
+
     vkCmdEndRendering(command_buffer);
 
     // Transition shadow map: DEPTH_ATTACHMENT -> SHADER_READ_ONLY
@@ -481,6 +606,32 @@ void draw_frame() {
     }
 
     g.draw_list.clear();
+
+    // Draw skinned meshes in main pass
+    if (!g.skinned_draw_list.empty()) {
+        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, g.skinned_pipeline);
+        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                g.skinned_pipe_layout, 1, 1, &g.scene_descriptor_sets[frame_index], 0, nullptr);
+        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                g.skinned_pipe_layout, 2, 1, &g.shadow_descriptor_set, 0, nullptr);
+
+        uint32_t skinned_bound_material = UINT32_MAX;
+        for (const auto& draw_command : g.skinned_draw_list) {
+            if (draw_command.material.id != skinned_bound_material) {
+                skinned_bound_material = draw_command.material.id;
+                const Material& material = g.materials[skinned_bound_material];
+                const Texture& texture = g.textures[material.diffuse_texture.id];
+                vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                        g.skinned_pipe_layout, 0, 1, &texture.descriptor_set, 0, nullptr);
+            }
+            BonePaletteGPU* palette = draw_command.bone_palette ? draw_command.bone_palette : &g.default_bone_palette;
+            vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    g.skinned_pipe_layout, 3, 1, &palette->descriptor, 0, nullptr);
+            draw_skinned_mesh(command_buffer, view_projection * draw_command.transform,
+                              draw_command.transform, draw_command.mesh);
+        }
+        g.skinned_draw_list.clear();
+    }
 
     // ── Sky (fullscreen triangle behind everything) ─────────────────
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, g.sky_pipeline);
