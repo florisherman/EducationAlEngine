@@ -21,5 +21,5 @@ LevelInfo load_glb(const char* path, World& world);
 void load_glb_tile(const char* path, World& world, glm::vec3 position, bool is_static = false);
 
 // Load mesh + material from a .glb file (cached). Returns {mesh, material}.
-struct TileAsset { MeshHandle mesh; MaterialHandle material; };
+// TileAsset defined in handles.h
 TileAsset load_glb_asset(const char* path);

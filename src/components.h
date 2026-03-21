@@ -1,7 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
-#include "engine.h"
+#include "handles.h"
 
 // ── Transform ───────────────────────────────────────────────────────
 struct Transform {

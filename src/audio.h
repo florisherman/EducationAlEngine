@@ -1,9 +1,6 @@
 #pragma once
 
-#include <cstdint>
-
-// ── Sound Handle ────────────────────────────────────────────────────
-struct SoundHandle { uint32_t id = UINT32_MAX; };
+#include "handles.h"
 
 // ── Audio System ────────────────────────────────────────────────────
 void init_audio();

@@ -1,7 +1,10 @@
 #include "world.h"
+#include "engine.h"
 #include "events.h"
+#include <GLFW/glfw3.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <iostream>
 
 // ── Save Previous Transforms (before physics) ──────────────────────
 void save_prev_transforms(World& world) {

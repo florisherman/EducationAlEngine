@@ -16,6 +16,8 @@
 
 #include "../third_party/vk_mem_alloc.h"
 
+#include "handles.h"
+
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -37,8 +39,7 @@ struct Vertex {
     float color[3];
 };
 
-// ── Mesh System ─────────────────────────────────────────────────────
-struct MeshHandle { uint32_t id = UINT32_MAX; };
+// ── Mesh System (MeshHandle defined in handles.h) ───────────────────
 
 struct Mesh {
     VkBuffer      vert_buf    = VK_NULL_HANDLE;
@@ -48,8 +49,7 @@ struct Mesh {
     uint32_t      idx_count   = 0;
 };
 
-// ── Texture System ──────────────────────────────────────────────────
-struct TextureHandle { uint32_t id = UINT32_MAX; };
+// ── Texture System (TextureHandle defined in handles.h) ─────────────
 
 struct Texture {
     VkImage       image      = VK_NULL_HANDLE;
@@ -59,8 +59,7 @@ struct Texture {
     VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
 };
 
-// ── Material System ─────────────────────────────────────────────────
-struct MaterialHandle { uint32_t id = UINT32_MAX; };
+// ── Material System (MaterialHandle defined in handles.h) ───────────
 
 struct Material {
     TextureHandle diffuse_texture;

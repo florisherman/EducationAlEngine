@@ -14,6 +14,9 @@ find_package(Vulkan REQUIRED)
 find_package(glfw3 REQUIRED)
 find_package(glm REQUIRED)
 
+# ══════════════════════════════════════════════════════════════════
+# ENGINE EXECUTABLE (Vulkan, window, audio, ECS, renderer, loader)
+# ══════════════════════════════════════════════════════════════════
 add_executable(engine
     src/main.cpp
     src/engine.cpp
@@ -34,6 +37,11 @@ target_link_libraries(engine PRIVATE
     glfw
     glm::glm
 )
+
+# dlopen/dlsym support
+if(NOT WIN32)
+    target_link_libraries(engine PRIVATE dl)
+endif()
 
 # ── Platform-specific compile options ─────────────────────────────
 target_compile_options(engine PRIVATE
@@ -62,6 +70,38 @@ if(APPLE)
         ${COREVIDEO_FRAMEWORK}
     )
 endif()
+
+# ══════════════════════════════════════════════════════════════════
+# GAME SHARED LIBRARY (hot-reloadable game logic)
+# ══════════════════════════════════════════════════════════════════
+add_library(game SHARED
+    src/game.cpp
+)
+
+target_link_libraries(game PRIVATE
+    glm::glm
+    glfw    # for GLFW key constants only
+)
+
+target_compile_options(game PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic -Wno-nullability-extension>
+    $<$<CXX_COMPILER_ID:MSVC>:/W4 /permissive->
+)
+
+# Ensure symbols are exported (especially on macOS)
+set_target_properties(game PROPERTIES
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON
+)
+
+# Output the game library to the build directory (same dir as engine executable)
+set_target_properties(game PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}  # Windows .dll goes here
+)
+
+# Engine depends on game library being built (for initial load)
+add_dependencies(engine game)
 
 # ── Shader compilation ──────────────────────────────────────────────
 find_program(GLSLC glslc REQUIRED)
@@ -125,3 +165,9 @@ foreach(PHOTO ${PHOTOS})
     get_filename_component(FNAME ${PHOTO} NAME)
     configure_file(${PHOTO} ${CMAKE_BINARY_DIR}/photos/${FNAME} COPYONLY)
 endforeach()
+
+# ── Convenience target: rebuild only the game library ────────────
+add_custom_target(reload
+    COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target game
+    COMMENT "Rebuilding game library for hot-reload..."
+)
