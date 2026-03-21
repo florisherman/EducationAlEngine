@@ -36,3 +36,4 @@ void collision_system(World& world);
 void camera_system(const glm::vec3& target, float dt);
 void trigger_system(World& world, Entity player, EventBus& events);
 void sine_animation_system(World& world, float time);
+bool is_camera_debug();

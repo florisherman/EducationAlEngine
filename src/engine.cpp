@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "audio.h"
+#include "settings.h"
 #include "ui.h"
 #include "../third_party/stb_image.h"
 #include <algorithm>
@@ -796,6 +797,7 @@ void engine_run(App& app) {
     create_pipeline();
     create_default_texture();
     init_ui();
+    load_settings();
     init_audio();
 
     app.on_init();

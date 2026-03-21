@@ -213,9 +213,12 @@ Requirements:
 - [x] [TASK-86] Restart flow: restart_game() resets player, respawns all coins, resets score/lives/timer. R: restart, T: return to title. Smooth transitions.
 
 ### Sub-phase 18d: Debug Overlay
-- [ ] [TASK-87] Debug HUD toggle: F3 key toggles debug overlay (separate from camera debug §). Shows real-time stats on screen in small monospace text. Semi-transparent background panel.
-- [ ] [TASK-88] Debug stats: FPS counter (frame time ms + FPS). Entity count (alive/total). Draw call count. Camera position/target. Sun direction (azimuth/elevation). Fog params (start/end). Player position + velocity + grounded state.
-- [ ] [TASK-89] Debug controls on-screen: When camera debug (§) is active, show the control legend on screen instead of printing to console. Remove all `std::cout` debug spam from camera_system.
+- [x] [TASK-87] Debug HUD toggle: F3 key toggles debug overlay. Semi-transparent panel in bottom-left with green monospace text. Independent of camera debug (~).
+- [x] [TASK-88] Debug stats: FPS (with 0.25s smoothing), frame time ms, entity count, draw call count, camera pos/target, sun azimuth/elevation, fog start/end, player pos/vel/grounded.
+- [x] [TASK-89] Debug controls on-screen: Camera debug (~) shows control legend in bottom-right panel. Removed all std::cout spam from camera_system.
+
+### Settings & Audio
+- [x] [TASK-90] Settings system: settings.ini (INI format) loaded at startup, saved on change. M key toggles audio mute at runtime. stop_all_sounds() silences immediately. Persists across sessions.
 
 ---
 
@@ -247,3 +250,4 @@ Requirements:
 - 2026-03-19: Phase 14 (partial). TASK-52: flag.glb player with direction flipping. TASK-53: load_glb() returns LevelInfo with naming conventions (spawn_player, pickup_coin_*, trigger_exit). TASK-54: Coins use TriggerVolume events. TASK-55: 3 lives, death respawn, R to restart. TASK-56: Window title HUD (score/lives/time). TASK-57 deferred.
 - 2026-03-20: Phase 15 complete. TASK-58: Billboard quad mesh + texture loading for background images. TASK-59: Cloud sprite parallax — 4 clouds sliced from sprite sheet, 8 cloud entities at 3 depth layers (far/mid/near) with depth_factors 0.02–0.25. Alpha blending enabled (SRC_ALPHA pipeline) + alpha discard in fragment shader. TASK-60: 25+ static props (trees at 3 Z-depth layers, rocks, flowers, mushrooms, plants). Dark earth ground plane under level. Window upgraded to 2460x1340 windowed. TASK-65 (alpha blending) also completed here.
 - 2026-03-20: Phase 17a+17b complete. macOS Apple Silicon port. TASK-66: Cross-platform CMake (generator expressions, platform detection, framework linking). TASK-67: Compile fixes (discrete GPU preference fallback). TASK-68: MoltenVK instance (portability enumeration + beta extensions). TASK-69: MoltenVK device (portability subset + mutableComparisonSamplers). TASK-70: macOS CMake (Cocoa/IOKit/CoreVideo, arm64). TASK-71: Built and ran on Apple M4 with zero validation errors.
+- 2026-03-21: Phase 18b complete. TASK-81: HUD animations (coin pulse scale 3→4, lives flash white→red, 0.4s ease). Phase 18d complete. TASK-87/88/89: F3 debug overlay (FPS, entities, draw calls, camera, sun, fog, player state), camera debug legend on-screen, removed all std::cout spam from camera_system. TASK-90: Settings system — settings.ini with audio mute, M key toggle, persists across sessions. stop_all_sounds() for instant mute.

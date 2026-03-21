@@ -13,6 +13,7 @@ SoundHandle load_sound(const char* path);
 void play_sound(SoundHandle handle);
 void play_sound_looping(SoundHandle handle);
 void stop_sound(SoundHandle handle);
+void stop_all_sounds();
 bool is_sound_playing(SoundHandle handle);
 
 // ── Procedural Sound Generation ─────────────────────────────────────

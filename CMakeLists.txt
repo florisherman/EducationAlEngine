@@ -26,6 +26,7 @@ add_executable(engine
     src/stb_impl.cpp
     src/audio.cpp
     src/miniaudio_impl.cpp
+    src/settings.cpp
     src/ui.cpp
 )
 
@@ -125,3 +126,8 @@ foreach(PHOTO ${PHOTOS})
     get_filename_component(FNAME ${PHOTO} NAME)
     configure_file(${PHOTO} ${CMAKE_BINARY_DIR}/photos/${FNAME} COPYONLY)
 endforeach()
+
+# ── Settings file ────────────────────────────────────────────────
+if(NOT EXISTS ${CMAKE_BINARY_DIR}/settings.ini)
+    configure_file(${CMAKE_SOURCE_DIR}/settings.ini ${CMAKE_BINARY_DIR}/settings.ini COPYONLY)
+endif()

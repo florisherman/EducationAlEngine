@@ -152,19 +152,17 @@ static float cam_angle    = glm::radians(0.0f);  // straight side view
 static bool cam_debug     = false;
 static bool tilde_was_pressed = false;
 
+bool is_camera_debug() { return cam_debug; }
+
 void camera_system(const glm::vec3& target, float dt) {
     // Toggle debug camera with ~ (grave accent) or § (WORLD_1, Mac keyboard)
     bool tilde_pressed = key_held(GLFW_KEY_GRAVE_ACCENT) || key_held(GLFW_KEY_WORLD_1);
-    if (tilde_pressed && !tilde_was_pressed) {
+    if (tilde_pressed && !tilde_was_pressed)
         cam_debug = !cam_debug;
-        std::cout << (cam_debug ? "Debug ON — arrows: cam | +/-: dist | */div: look | 1-4: sun | 5/6: fog"
-                                : "Debug OFF") << "\n";
-    }
     tilde_was_pressed = tilde_pressed;
 
     if (cam_debug) {
         float step = 0.05f;
-        // Camera: arrow keys + numpad
         if (key_held(GLFW_KEY_UP))          cam_height += step;
         if (key_held(GLFW_KEY_DOWN))        cam_height -= step;
         if (key_held(GLFW_KEY_RIGHT))       cam_angle  += step * 0.5f;
@@ -174,7 +172,6 @@ void camera_system(const glm::vec3& target, float dt) {
         if (key_held(GLFW_KEY_KP_MULTIPLY)) cam_look_y += step;
         if (key_held(GLFW_KEY_KP_DIVIDE))   cam_look_y -= step;
 
-        // Sun orbit: 1/2 = azimuth, 3/4 = elevation
         float sun_step = 0.02f;
         if (key_held(GLFW_KEY_1)) g.sun_azimuth   += sun_step;
         if (key_held(GLFW_KEY_2)) g.sun_azimuth   -= sun_step;
@@ -182,21 +179,11 @@ void camera_system(const glm::vec3& target, float dt) {
         if (key_held(GLFW_KEY_4)) g.sun_elevation  -= sun_step;
         g.sun_elevation = std::clamp(g.sun_elevation, 0.05f, glm::half_pi<float>());
 
-        // Fog: 5/6 = start distance, 7/8 = end distance
         float fog_step = 0.5f;
         if (key_held(GLFW_KEY_5)) g.fog_start = std::max(0.0f, g.fog_start - fog_step);
         if (key_held(GLFW_KEY_6)) g.fog_start += fog_step;
         if (key_held(GLFW_KEY_7)) g.fog_end = std::max(g.fog_start + 1.0f, g.fog_end - fog_step);
         if (key_held(GLFW_KEY_8)) g.fog_end += fog_step;
-
-        std::cout << "CAM: h=" << cam_height
-                  << " d=" << cam_dist
-                  << " a=" << glm::degrees(cam_angle) << "deg"
-                  << " ly=" << cam_look_y
-                  << " | SUN: az=" << glm::degrees(g.sun_azimuth) << "deg"
-                  << " el=" << glm::degrees(g.sun_elevation) << "deg"
-                  << " | FOG: " << g.fog_start << "-" << g.fog_end
-                  << "\r" << std::flush;
     }
 
     // ── 1. SMOOTHING ────────────────────────────────────────────────

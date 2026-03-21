@@ -1,6 +1,7 @@
 #include "engine.h"
 #include "audio.h"
 #include "geometry.h"
+#include "settings.h"
 #include "world.h"
 #include "gltf_loader.h"
 #include "events.h"
@@ -32,6 +33,15 @@ struct PlatformerApp : App {
     float coin_pulse_timer = 0.0f;
     float lives_flash_timer = 0.0f;
     static constexpr float HUD_ANIM_DURATION = 0.4f;
+
+    // Debug overlay
+    bool debug_overlay = false;
+    bool f3_was_pressed = false;
+    bool m_was_pressed = false;
+    float frame_time_ms = 0.0f;
+    float fps_display = 0.0f;
+    float fps_update_timer = 0.0f;
+    int   draw_call_count = 0;
 
     static constexpr float MOVE_SPEED    = 4.0f;
     static constexpr float JUMP_FORCE    = 12.0f;
@@ -555,6 +565,31 @@ struct PlatformerApp : App {
         if (coin_pulse_timer > 0.0f) coin_pulse_timer = std::max(0.0f, coin_pulse_timer - dt);
         if (lives_flash_timer > 0.0f) lives_flash_timer = std::max(0.0f, lives_flash_timer - dt);
 
+        // F3 toggles debug overlay
+        bool f3_pressed = key_held(GLFW_KEY_F3);
+        if (f3_pressed && !f3_was_pressed) debug_overlay = !debug_overlay;
+        f3_was_pressed = f3_pressed;
+
+        // M toggles audio mute
+        bool m_pressed = key_held(GLFW_KEY_M);
+        if (m_pressed && !m_was_pressed) {
+            settings.audio_muted = !settings.audio_muted;
+            if (settings.audio_muted)
+                stop_all_sounds();
+            else
+                play_sound_looping(music);  // restart music when unmuting
+            save_settings();
+        }
+        m_was_pressed = m_pressed;
+
+        // Update FPS display ~4 times per second (avoids flickering)
+        frame_time_ms = dt * 1000.0f;
+        fps_update_timer += dt;
+        if (fps_update_timer >= 0.25f) {
+            fps_display = 1.0f / dt;
+            fps_update_timer = 0.0f;
+        }
+
         // ── Title screen ─────────────────────────────────────────────
         bool space_pressed = key_held(GLFW_KEY_SPACE);
         if (state == GameState::Menu) {
@@ -660,6 +695,7 @@ struct PlatformerApp : App {
 
     void on_render(float alpha) override {
         render_system(world, alpha);
+        draw_call_count = (int)g.draw_list.size();
 
         float screen_w = (float)g.sc_extent.width;
         float screen_h = (float)g.sc_extent.height;
@@ -748,6 +784,95 @@ struct PlatformerApp : App {
                                screen_h * 0.5f, 3.0f, {1.0f, 1.0f, 1.0f, 1.0f});
             draw_text_centered("R: Restart  |  T: Title  |  ESC: Quit", screen_w * 0.5f,
                                screen_h * 0.6f, 2.5f, {0.8f, 0.8f, 0.8f, 0.8f});
+        }
+
+        // ── Debug Overlay (F3) ──────────────────────────────────────────
+        if (debug_overlay) {
+            float ds = 1.5f;  // debug text scale
+            float dg = 8.0f * ds;  // debug glyph size
+            float dy = screen_h - 10.0f;  // start from bottom
+            float dx = 10.0f;
+            glm::vec4 debug_color = {0.0f, 1.0f, 0.5f, 0.9f};  // green
+
+            // Build stat lines
+            char buf[128];
+            std::vector<std::string> lines;
+
+            snprintf(buf, sizeof(buf), "FPS: %.0f  (%.1f ms)", fps_display, frame_time_ms);
+            lines.emplace_back(buf);
+
+            snprintf(buf, sizeof(buf), "Entities: %u", world.entities.alive_count());
+            lines.emplace_back(buf);
+
+            snprintf(buf, sizeof(buf), "Draw calls: %d", draw_call_count);
+            lines.emplace_back(buf);
+
+            snprintf(buf, sizeof(buf), "Camera: (%.1f, %.1f, %.1f) -> (%.1f, %.1f, %.1f)",
+                     g.camera_pos.x, g.camera_pos.y, g.camera_pos.z,
+                     g.camera_target.x, g.camera_target.y, g.camera_target.z);
+            lines.emplace_back(buf);
+
+            snprintf(buf, sizeof(buf), "Sun: az=%.1f  el=%.1f",
+                     glm::degrees(g.sun_azimuth), glm::degrees(g.sun_elevation));
+            lines.emplace_back(buf);
+
+            snprintf(buf, sizeof(buf), "Fog: %.0f - %.0f", g.fog_start, g.fog_end);
+            lines.emplace_back(buf);
+
+            if (player != NULL_ENTITY && world.transforms.has(player)) {
+                const auto& pos = world.transforms.get(player).position;
+                const auto& vel = world.rigidbodies.get(player).velocity;
+                bool grounded = world.colliders.has(player) && world.colliders.get(player).grounded;
+                snprintf(buf, sizeof(buf), "Player: (%.1f, %.1f) vel=(%.1f, %.1f) %s",
+                         pos.x, pos.y, vel.x, vel.y, grounded ? "GROUNDED" : "AIR");
+                lines.emplace_back(buf);
+            }
+
+            // Draw background panel + text (bottom-left, growing upward)
+            float panel_width = 0.0f;
+            for (const auto& line : lines)
+                panel_width = std::max(panel_width, (float)line.size() * dg);
+
+            float panel_height = lines.size() * (dg + 2.0f) + 8.0f;
+            float panel_y = dy - panel_height;
+            draw_rect(dx - 4.0f, panel_y, panel_width + 12.0f, panel_height + 4.0f,
+                      {0.0f, 0.0f, 0.0f, 0.5f});
+
+            for (size_t i = 0; i < lines.size(); ++i) {
+                float line_y = panel_y + 4.0f + i * (dg + 2.0f);
+                draw_text(lines[i].c_str(), dx, line_y, ds, debug_color);
+            }
+        }
+
+        // ── Camera Debug Legend (on-screen when ~ is active) ────────────
+        if (is_camera_debug()) {
+            float ds = 1.5f;
+            float dg = 8.0f * ds;
+            float dx = screen_w - 320.0f;
+            float dy = screen_h - 10.0f;
+            glm::vec4 legend_color = {1.0f, 0.8f, 0.3f, 0.9f};
+
+            const char* controls[] = {
+                "~ Camera Debug ON",
+                "Arrows: height/angle",
+                "+/-: distance",
+                "*/div: look Y",
+                "1/2: sun azimuth",
+                "3/4: sun elevation",
+                "5/6: fog start",
+                "7/8: fog end",
+            };
+            int num_controls = sizeof(controls) / sizeof(controls[0]);
+            float panel_height = num_controls * (dg + 2.0f) + 8.0f;
+            float panel_y = dy - panel_height;
+
+            draw_rect(dx - 4.0f, panel_y, 316.0f, panel_height + 4.0f,
+                      {0.0f, 0.0f, 0.0f, 0.5f});
+
+            for (int i = 0; i < num_controls; ++i) {
+                float line_y = panel_y + 4.0f + i * (dg + 2.0f);
+                draw_text(controls[i], dx, line_y, ds, legend_color);
+            }
         }
     }
 

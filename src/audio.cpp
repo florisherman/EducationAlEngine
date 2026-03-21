@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "settings.h"
 #include "../third_party/miniaudio.h"
 #include <cmath>
 #include <cstring>
@@ -65,6 +66,7 @@ static LoadedSound* get_sound(SoundHandle handle) {
 }
 
 void play_sound(SoundHandle handle) {
+    if (settings.audio_muted) return;
     auto* sound = get_sound(handle);
     if (!sound) return;
     ma_sound_seek_to_pcm_frame(&sound->sound, 0);
@@ -73,6 +75,7 @@ void play_sound(SoundHandle handle) {
 }
 
 void play_sound_looping(SoundHandle handle) {
+    if (settings.audio_muted) return;
     auto* sound = get_sound(handle);
     if (!sound) return;
     ma_sound_set_looping(&sound->sound, MA_TRUE);
@@ -83,6 +86,13 @@ void stop_sound(SoundHandle handle) {
     auto* sound = get_sound(handle);
     if (!sound) return;
     ma_sound_stop(&sound->sound);
+}
+
+void stop_all_sounds() {
+    for (auto& loaded_sound : sounds) {
+        if (loaded_sound && loaded_sound->loaded)
+            ma_sound_stop(&loaded_sound->sound);
+    }
 }
 
 bool is_sound_playing(SoundHandle handle) {
