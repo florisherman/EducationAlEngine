@@ -161,6 +161,37 @@ endif()
 - Physics, collision, input (GLFW abstracts all)
 - GLM math
 
+## Hot-Reload System (Phase 20)
+
+### Architecture
+```
+┌──────────────────────────────────────────────────────┐
+│  Engine (executable)                                  │
+│  - Vulkan, window, input, audio, ECS, renderer       │
+│  - Owns all Vulkan resources and game loop            │
+│  - dlopen()/dlclose() game library                    │
+│  - File watcher monitors game .dylib/.so/.dll         │
+├──────────────────────────────────────────────────────┤
+│  Game (shared library: game.dylib / game.so / game.dll)│
+│  - PlatformerApp logic: init, update, render, shutdown │
+│  - Level design, player controller, scoring, events   │
+│  - Accesses engine via GameAPI pointer (no Vulkan)    │
+├──────────────────────────────────────────────────────┤
+│  Shared Interface (game_interface.h)                  │
+│  - GameAPI struct: function pointers to engine services│
+│  - GameState struct: all game data (entities, score…) │
+│  - game_init / game_update / game_shutdown exports    │
+└──────────────────────────────────────────────────────┘
+```
+
+### Rules
+1. **Boundary rule:** Game code NEVER includes engine.h or Vulkan headers. It sees only `game_interface.h` (GameAPI + GameState).
+2. **Export rule:** Game library exports exactly 4 C-linkage functions: `game_init`, `game_update`, `game_render`, `game_shutdown`. Engine calls these via function pointers obtained from dlsym.
+3. **State rule:** All game state lives in `GameState` (heap-allocated by engine, passed to game functions). On reload, state survives because the engine owns it — only code pointers are refreshed.
+4. **File watcher rule:** Engine polls game library file timestamp every ~500ms. On change: wait for write to finish, dlclose old handle, dlopen new handle, re-resolve function pointers. Game continues from current state.
+5. **Fallback rule:** If dlopen fails (compile error), engine keeps running with previous game code and prints error. Never crashes on bad reload.
+6. **Platform rule:** `dlopen`/`dlclose`/`dlsym` on macOS/Linux, `LoadLibrary`/`FreeLibrary`/`GetProcAddress` on Windows. Abstracted behind `DynamicLib` helper.
+
 ## Phases Overview
 | Phase | Name | What you learn |
 |-------|------|----------------|
@@ -181,3 +212,5 @@ endif()
 | 16 | Animations & LODs ✅ | Sine animation, distance fog, alpha blending |
 | 17 | Cross-Platform Port | CMake portability, MoltenVK, Windows, CI |
 | 18 | UI & Menu System | Bitmap fonts, HUD, menus, debug overlay |
+| 19 | Skeletal Animation | GPU skinning, Mixamo characters, animation states |
+| 20 | Hot-Reload Game DyLib | dlopen/dlclose, file watcher, live code reload |

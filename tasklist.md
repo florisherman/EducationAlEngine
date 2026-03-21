@@ -219,7 +219,72 @@ Requirements:
 
 ---
 
+## Phase 19: Skeletal Animation (Mixamo Characters)
+*GPU skinning, bone palette UBO, glTF skin/animation parsing, animation state machine.*
 
+### Sub-phase 19a: GPU Skinning Foundation
+- [ ] [TASK-100] SkinnedVertex struct, SkinnedMeshHandle, upload_skinned_mesh()
+- [ ] [TASK-101] Bone palette UBO (96 mat4s) on descriptor set 3, default identity descriptor
+- [ ] [TASK-102] skinned.vert + skinned_shadow.vert shaders (bone blending)
+- [ ] [TASK-103] Skinned pipeline + skinned shadow pipeline (4 descriptor set layouts, 6 vertex attributes)
+- [ ] [TASK-104] SkinnedDrawCmd, skinned_draw_list, submit_skinned_draw(), draw in both passes
+
+### Sub-phase 19b: glTF Skin & Animation Loading
+- [ ] [TASK-105] Parse JOINTS_0 and WEIGHTS_0 from cgltf, auto-detect skinned mesh
+- [ ] [TASK-106] Parse cgltf_skin — bone hierarchy, inverse bind matrices, Skeleton struct
+- [ ] [TASK-107] Parse cgltf_animation — keyframes, channels, AnimationClip struct
+- [ ] [TASK-108] load_skinned_character() — unified loader returns SkinnedCharacterAsset
+
+### Sub-phase 19c: Animation Playback System
+- [ ] [TASK-109] sample_animation() — binary search keyframes, lerp/slerp interpolation
+- [ ] [TASK-110] compute_bone_matrices() — forward kinematics, inverse bind multiplication
+- [ ] [TASK-111] Animator + SkinnedMeshRenderer components, animation_system()
+
+### Sub-phase 19d: Animation State Machine
+- [ ] [TASK-112] AnimState enum (Idle/Walk/Jump/Fall), clip index mapping
+- [ ] [TASK-113] Crossfade blending — lerp bone matrices over ~150ms transition
+- [ ] [TASK-114] Connect to player controller, replace flag.glb with animated character
+
+### Sub-phase 19e: Mixamo Integration & Polish
+- [ ] [TASK-115] Document Blender workflow (Mixamo FBX → Blender → GLB)
+- [ ] [TASK-116] load_animation_from_glb() — load clips from separate GLB files
+- [ ] [TASK-117] spawn_skinned_character() helper
+- [ ] [TASK-118] Polish: animated shadows, bind pose fallback, bone count validation, cleanup
+
+---
+
+## Phase 20: Hot-Reload Game DyLib
+*Split game code into a shared library. Engine reloads it on file change — instant iteration without restarting.*
+
+### Sub-phase 20a: CMake Split (Engine Executable + Game Library)
+- [ ] [TASK-120] Split CMakeLists.txt: engine target (static/executable) + game target (shared library). Engine links Vulkan/GLFW/VMA. Game links only GLM + game_interface.h.
+- [ ] [TASK-121] Create `game_interface.h`: GameAPI struct (function pointers to engine services: submit_draw, play_sound, key_held, draw_text, etc.), GameState struct (all game data), C-linkage export macros.
+- [ ] [TASK-122] Move PlatformerApp logic from main.cpp into `game.cpp` / `game.h` (game library source). Implement game_init/game_update/game_render/game_shutdown exports.
+- [ ] [TASK-123] Engine main.cpp: dlopen game library, resolve function pointers, call them in the game loop. Verify identical behavior to pre-split.
+
+### Sub-phase 20b: Dynamic Library Loader
+- [ ] [TASK-124] `DynamicLib` helper: cross-platform dlopen/dlclose/dlsym wrapper (macOS/Linux: dlfcn.h, Windows: LoadLibrary). Error reporting via dlerror/GetLastError.
+- [ ] [TASK-125] `GameLibrary` struct: holds DynamicLib handle + 4 resolved function pointers (init/update/render/shutdown). `load()` and `unload()` methods.
+- [ ] [TASK-126] Copy-before-load: engine copies game.dylib to game_live.dylib before dlopen, so the compiler can overwrite the original while the copy is loaded. Prevents file-in-use errors.
+
+### Sub-phase 20c: File Watcher + Hot Reload
+- [ ] [TASK-127] File timestamp watcher: poll game library file's mtime every ~500ms using stat(). Detect when file changes.
+- [ ] [TASK-128] Reload sequence: on file change → wait 100ms (write settle) → dlclose old → copy new → dlopen copy → re-resolve function pointers → call game_init with existing GameState.
+- [ ] [TASK-129] Fallback on failure: if dlopen fails, keep previous function pointers active, print error to debug overlay. Never crash.
+- [ ] [TASK-130] Console/overlay feedback: print "[HOT RELOAD] Game reloaded successfully" or "[HOT RELOAD] Failed: <error>" to debug overlay + stdout.
+
+### Sub-phase 20d: Game State Preservation
+- [ ] [TASK-131] GameState struct design: move ALL game-side state into GameState (player entity, score, lives, coins, level info, game_state enum, timers). Engine heap-allocates it, passes pointer to game functions.
+- [ ] [TASK-132] State versioning: GameState has a `uint32_t version` field. On reload, if version mismatch, call game_init (full reset) instead of continuing. Prevents crashes from struct layout changes.
+- [ ] [TASK-133] ECS state: World struct stays engine-side (owned by engine). GameState holds entity handles (player, coins, etc.) not raw component data. Components survive reload because engine owns them.
+
+### Sub-phase 20e: Developer Workflow Polish
+- [ ] [TASK-134] Build shortcut: Makefile/script target `make game` that only rebuilds the game library (not the engine). Sub-second compile times.
+- [ ] [TASK-135] Hot-reload toggle: F5 key manually triggers reload (don't wait for watcher). Shift+F5 does full restart (game_shutdown + game_init).
+- [ ] [TASK-136] Reload counter + timing: debug overlay shows "Reloads: 7 | Last: 45ms" so the developer sees it worked.
+- [ ] [TASK-137] Update continue.md with hot-reload development workflow and testing guide.
+
+---
 
 ## Dev Journal
 - 2026-03-18: Project initialized. CachyOS + RTX 3060 Ti.
