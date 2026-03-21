@@ -28,6 +28,11 @@ struct PlatformerApp : App {
     float title_time = 0.0f;  // for pulsing text animation
     bool space_was_pressed = false;
 
+    // HUD animation timers (count down to 0)
+    float coin_pulse_timer = 0.0f;
+    float lives_flash_timer = 0.0f;
+    static constexpr float HUD_ANIM_DURATION = 0.4f;
+
     static constexpr float MOVE_SPEED    = 4.0f;
     static constexpr float JUMP_FORCE    = 12.0f;
     static constexpr float COIN_SIZE     = 0.2f;
@@ -154,6 +159,7 @@ struct PlatformerApp : App {
             for (auto it = coins.begin(); it != coins.end(); ++it) {
                 if (*it == event.entity_b) {
                     score++;
+                    coin_pulse_timer = HUD_ANIM_DURATION;
                     play_sound(coin_sound);
                     std::cout << "Coin! Score: " << score << "/" << total_coins << "\n";
                     world.destroy(event.entity_b);
@@ -175,6 +181,7 @@ struct PlatformerApp : App {
 
         events.subscribe(EventType::PlayerDied, [this](const Event&) {
             lives--;
+            lives_flash_timer = HUD_ANIM_DURATION;
             if (lives <= 0) {
                 state = GameState::GameOver;
                 std::cout << "GAME OVER! Score: " << score << "/" << total_coins << " — press R to restart\n";
@@ -538,11 +545,15 @@ struct PlatformerApp : App {
         respawn_all_coins();
         total_coins = (int)coins.size();
         timer.reset();
+        coin_pulse_timer = 0.0f;
+        lives_flash_timer = 0.0f;
         state = GameState::Playing;
     }
 
     void on_update(float dt) override {
         title_time += dt;
+        if (coin_pulse_timer > 0.0f) coin_pulse_timer = std::max(0.0f, coin_pulse_timer - dt);
+        if (lives_flash_timer > 0.0f) lives_flash_timer = std::max(0.0f, lives_flash_timer - dt);
 
         // ── Title screen ─────────────────────────────────────────────
         bool space_pressed = key_held(GLFW_KEY_SPACE);
@@ -672,33 +683,49 @@ struct PlatformerApp : App {
         }
 
         // ── On-screen HUD ───────────────────────────────────────────
-        float scale = 3.0f;
+        float base_scale = 3.0f;
         float padding = 6.0f;
-        float glyph = 8.0f * scale;
 
         std::string coin_text = "Coins: " + std::to_string(score) + "/" + std::to_string(total_coins);
         std::string lives_text = "Lives: " + std::to_string(lives);
         std::string time_text = "Time: " + std::to_string((int)timer.elapsed) + "s";
 
+        // Coin pulse animation: scale bumps up on pickup then eases back
+        float coin_anim = coin_pulse_timer / HUD_ANIM_DURATION;  // 1→0
+        float coin_scale = base_scale + 1.0f * coin_anim;        // 4→3
+        float coin_glyph = 8.0f * coin_scale;
+
+        // Lives flash animation: color flashes white on death then fades to red
+        float lives_anim = lives_flash_timer / HUD_ANIM_DURATION;
+        float lives_scale = base_scale + 0.6f * lives_anim;
+        float lives_glyph = 8.0f * lives_scale;
+        glm::vec4 lives_color = glm::mix(
+            glm::vec4(1.0f, 0.3f, 0.3f, 1.0f),   // base red
+            glm::vec4(1.0f, 1.0f, 1.0f, 1.0f),    // flash white
+            lives_anim
+        );
+
+        float time_glyph = 8.0f * base_scale;
+
         float hud_y = 10.0f;
         float lives_x = 10.0f;
-        float coin_x = screen_w - coin_text.size() * glyph - 10.0f;
-        float time_x = screen_w * 0.5f - time_text.size() * glyph * 0.5f;
+        float coin_x = screen_w - coin_text.size() * coin_glyph - 10.0f;
+        float time_x = screen_w * 0.5f - time_text.size() * time_glyph * 0.5f;
 
         // Dark background panels behind HUD text (draw rects first, text on top)
         draw_rect(lives_x - padding, hud_y - padding,
-                  lives_text.size() * glyph + padding * 2, glyph + padding * 2,
+                  lives_text.size() * lives_glyph + padding * 2, lives_glyph + padding * 2,
                   {0.0f, 0.0f, 0.0f, 0.6f});
         draw_rect(coin_x - padding, hud_y - padding,
-                  coin_text.size() * glyph + padding * 2, glyph + padding * 2,
+                  coin_text.size() * coin_glyph + padding * 2, coin_glyph + padding * 2,
                   {0.0f, 0.0f, 0.0f, 0.6f});
         draw_rect(time_x - padding, hud_y - padding,
-                  time_text.size() * glyph + padding * 2, glyph + padding * 2,
+                  time_text.size() * time_glyph + padding * 2, time_glyph + padding * 2,
                   {0.0f, 0.0f, 0.0f, 0.6f});
 
-        draw_text(lives_text.c_str(), lives_x, hud_y, scale, {1.0f, 0.3f, 0.3f, 1.0f});
-        draw_text(coin_text.c_str(), coin_x, hud_y, scale, {1.0f, 0.9f, 0.2f, 1.0f});
-        draw_text(time_text.c_str(), time_x, hud_y, scale, {1.0f, 1.0f, 1.0f, 1.0f});
+        draw_text(lives_text.c_str(), lives_x, hud_y, lives_scale, lives_color);
+        draw_text(coin_text.c_str(), coin_x, hud_y, coin_scale, {1.0f, 0.9f, 0.2f, 1.0f});
+        draw_text(time_text.c_str(), time_x, hud_y, base_scale, {1.0f, 1.0f, 1.0f, 1.0f});
 
         if (state == GameState::Paused) {
             // Semi-transparent overlay

@@ -11,7 +11,6 @@
 
 **Rules:**
 - Do NOT reinstall packages — the environment is set up.
-- Do NOT ask what to do — just continue building.
 - Run the engine after building to verify zero validation errors.
 - Keep the "Linus Torvalds Rule": if a function takes > 10 seconds to grasp, refactor it.
 - No heavy inheritance. Modular components. Modern C++20.

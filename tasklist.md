@@ -203,7 +203,7 @@ Requirements:
 
 ### Sub-phase 18b: In-Game HUD
 - [x] [TASK-80] HUD overlay: Lives (top-left, red), Coins (top-right, yellow), Time (top-center, white). Dark background panels behind each. Scale 3x.
-- [ ] [TASK-81] HUD animations: Coin counter pulses/scales briefly on pickup. Lives counter flashes red on death. Timer changes color when low (if timed mode added later). Subtle, non-distracting.
+- [x] [TASK-81] HUD animations: Coin counter scales up (3→4) on pickup then eases back over 0.4s. Lives counter flashes white→red and scales up on death. Timer color change deferred (no timed mode yet).
 
 ### Sub-phase 18c: Menu Screens
 - [x] [TASK-82] Screen manager: GameState enum (Menu, Playing, Paused, GameOver). Each state has own update/render logic. World only updates during Playing.
